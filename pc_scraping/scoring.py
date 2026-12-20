@@ -54,7 +54,7 @@ CORE = ("Note_GPU", "Note_CPU")
 MIN_PRICE = 50
 # A price below this share of what laptops with the same GPU (or CPU) usually
 # cost is most likely a marketplace error or a scam, e.g. an RTX 4070 laptop at 125 €.
-SUSPICIOUS_PRICE_RATIO = 0.4
+SUSPICIOUS_PRICE_RATIO = 0.3
 
 PANEL_SCORE = {"OLED": 1.0, "Mini-LED": 1.0, "IPS": 0.6, "VA": 0.4, "TN": 0.1}
 
@@ -227,19 +227,19 @@ def prepare(laptops: pd.DataFrame, benches: dict[str, pd.DataFrame | None]) -> p
 
 
 def flag_suspicious_prices(df: pd.DataFrame, min_peers: int = 5) -> pd.DataFrame:
-    """Add ``Suspicious_price``: the price is far below the median price of
-    laptops with the same GPU (else the same CPU, else a similar GPU score)."""
+    """Add ``Price_vs_peers`` and ``Suspicious_price``.
+
+    Peers are fully benchmarked laptops with a similar GPU *and* CPU score
+    (fine bands first, then coarser ones). Only fully benchmarked laptops are
+    compared: an imputed score would put them among the wrong peers."""
     df = df.copy()
+    matched = df["Confidence"] >= 1 if "Confidence" in df else pd.Series(True, index=df.index)
     ratio = pd.Series(np.nan, index=df.index)
-    df["_gpu_band"] = (df["Note_GPU"] * 20).round()  # last resort: similar GPU score
-    for col in ("GPU_match", "GPU_match_nbc", "CPU_match", "_gpu_band"):
-        if col not in df:
-            continue
-        groups = df.groupby(col)["Price"]
-        median, size = groups.transform("median"), groups.transform("size")
-        r = (df["Price"] / median).where(size >= min_peers)
-        ratio = ratio.fillna(r)
-    df = df.drop(columns="_gpu_band")
+    for k in (10, 5, 3):
+        band = (df["Note_GPU"] * k).round().astype(str) + "/" + (df["Note_CPU"] * k).round().astype(str)
+        ref = df.loc[matched, "Price"].groupby(band[matched])
+        median, size = band.map(ref.median()), band.map(ref.size())
+        ratio = ratio.fillna((df["Price"] / median).where(matched & (size >= min_peers)))
     df["Price_vs_peers"] = ratio
     df["Suspicious_price"] = ratio < SUSPICIOUS_PRICE_RATIO
     return df

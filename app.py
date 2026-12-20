@@ -39,7 +39,7 @@ with st.sidebar:
     top = st.number_input("Rows to show", 5, 200, 25, step=5)
     include_suspicious = st.toggle(
         "Show suspicious prices", value=False,
-        help="Prices under 40 % of what laptops with the same GPU usually cost: usually a marketplace error.",
+        help="Prices under 30 % of what laptops with similar GPU and CPU scores usually cost: usually a marketplace error.",
     )
 
     st.header("What matters to you")

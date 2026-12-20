@@ -85,8 +85,8 @@ When a listing leaves the GPU empty (frequent on Ledenicheur), it is taken from 
 else from other listings with the same CPU (its integrated GPU), else from the Apple chip. Listings under 50 €
 (sleeves, chargers) are ignored.
 
-A price below 40 % of what laptops with the same GPU usually cost (e.g. an RTX 4070 laptop at 125 € on a
-marketplace) is flagged as **suspicious** and left out of best deals and price drops unless you ask for it
+A price below 30 % of the median price of fully benchmarked laptops with similar GPU and CPU scores
+(e.g. an RTX 4070 laptop at 125 € on a marketplace) is flagged as **suspicious** and left out of best deals and price drops unless you ask for it
 (`--include-suspicious`, or the toggle in the dashboard).
 
 When both sites list the same laptop (same manufacturer reference in the name, e.g. `TUF507RW-HN071W`), it
