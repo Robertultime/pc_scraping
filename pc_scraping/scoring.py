@@ -50,8 +50,11 @@ WEIGHT_LABELS = {
 # Sub-scores that come from benchmarks; Confidence measures their coverage.
 CORE = ("Note_GPU", "Note_CPU")
 
-# Below this, a listing is an accessory (sleeve, charger) or a broken offer.
-MIN_PRICE = 120
+# Below this, a listing is an accessory (sleeve, charger), not a laptop.
+MIN_PRICE = 50
+# A price below this share of what laptops with the same GPU (or CPU) usually
+# cost is most likely a marketplace error or a scam, e.g. an RTX 4070 laptop at 125 €.
+SUSPICIOUS_PRICE_RATIO = 0.4
 
 PANEL_SCORE = {"OLED": 1.0, "Mini-LED": 1.0, "IPS": 0.6, "VA": 0.4, "TN": 0.1}
 
@@ -220,7 +223,26 @@ def prepare(laptops: pd.DataFrame, benches: dict[str, pd.DataFrame | None]) -> p
     df = df.sort_values("Price").drop_duplicates("PC_url").reset_index(drop=True)
     df = specs.expand_specs(fill_missing_gpu(df))
     df = attach_benchmarks(df, benches)
-    return sub_scores(df)
+    return flag_suspicious_prices(sub_scores(df))
+
+
+def flag_suspicious_prices(df: pd.DataFrame, min_peers: int = 5) -> pd.DataFrame:
+    """Add ``Suspicious_price``: the price is far below the median price of
+    laptops with the same GPU (else the same CPU, else a similar GPU score)."""
+    df = df.copy()
+    ratio = pd.Series(np.nan, index=df.index)
+    df["_gpu_band"] = (df["Note_GPU"] * 20).round()  # last resort: similar GPU score
+    for col in ("GPU_match", "GPU_match_nbc", "CPU_match", "_gpu_band"):
+        if col not in df:
+            continue
+        groups = df.groupby(col)["Price"]
+        median, size = groups.transform("median"), groups.transform("size")
+        r = (df["Price"] / median).where(size >= min_peers)
+        ratio = ratio.fillna(r)
+    df = df.drop(columns="_gpu_band")
+    df["Price_vs_peers"] = ratio
+    df["Suspicious_price"] = ratio < SUSPICIOUS_PRICE_RATIO
+    return df
 
 
 def score(laptops, benches, weights=None) -> pd.DataFrame:
@@ -228,7 +250,7 @@ def score(laptops, benches, weights=None) -> pd.DataFrame:
 
 
 def best_deals(scored: pd.DataFrame, max_price: float | None = None, min_score: float = 0.0,
-               min_confidence: float = 1.0, top: int | None = 20) -> pd.DataFrame:
+               min_confidence: float = 1.0, top: int | None = 20, include_suspicious: bool = False) -> pd.DataFrame:
     """Laptops that give the most score above what their price usually buys.
 
     The old get_best_pc() had an operator-precedence bug
@@ -236,6 +258,8 @@ def best_deals(scored: pd.DataFrame, max_price: float | None = None, min_score: 
     threshold that returned an empty table on the current data.
     """
     mask = (scored["Note_Finale"] >= min_score) & (scored["Confidence"] >= min_confidence)
+    if not include_suspicious and "Suspicious_price" in scored:
+        mask &= ~scored["Suspicious_price"]
     if max_price is not None:
         mask &= scored["Price"] <= max_price
     out = scored[mask].sort_values("Note_diff", ascending=False)

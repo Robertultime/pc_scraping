@@ -37,6 +37,10 @@ with st.sidebar:
         help="Share of the core benchmarks (CPU, GPU) found for the laptop. Missing ones are estimated.",
     )
     top = st.number_input("Rows to show", 5, 200, 25, step=5)
+    include_suspicious = st.toggle(
+        "Show suspicious prices", value=False,
+        help="Prices under 40 % of what laptops with the same GPU usually cost: usually a marketplace error.",
+    )
 
     st.header("What matters to you")
     weights = {
@@ -56,7 +60,8 @@ if not any(weights.values()):
     st.stop()
 
 scored = scoring.final_score(prepared, weights)
-best = scoring.best_deals(scored, max_price=max_price, min_confidence=min_confidence, top=int(top))
+best = scoring.best_deals(scored, max_price=max_price, min_confidence=min_confidence, top=int(top),
+                          include_suspicious=include_suspicious)
 best = best.assign(Coverage=best["Confidence"] * 100)
 
 # ----------------------------------------------------------------- header
@@ -100,7 +105,8 @@ with tab_drops:
     min_drop = d1.slider("Minimum drop (%)", 5, 50, 10, step=5)
     window = d2.slider("Compared with the highest price of the last (days)", 7, 90, 30, step=1)
     recent = d3.slider("Drop happened in the last (days)", 1, 30, 7)
-    drops = history.price_drops(scored, load_prices(tuple(scored["laptop_id"].astype(int))), window_days=window,
+    candidates = scored if include_suspicious else scored[~scored["Suspicious_price"]]
+    drops = history.price_drops(candidates, load_prices(tuple(candidates["laptop_id"].astype(int))), window_days=window,
                                 min_drop=min_drop / 100, recent_days=recent)
     if drops.empty:
         st.info("No sudden price drop with these settings. Drops need at least two scrapes on different days.")

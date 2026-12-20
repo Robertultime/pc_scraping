@@ -27,12 +27,15 @@ def _print(df: pd.DataFrame) -> None:
 
 def _best(args) -> None:
     df = scoring.best_deals(pipeline.scored(), max_price=args.max_price, min_score=args.min_score,
-                            min_confidence=args.min_confidence, top=args.top)
+                            min_confidence=args.min_confidence, top=args.top,
+                            include_suspicious=args.include_suspicious)
     _print(df[SHOW])
 
 
 def _drops(args) -> None:
-    current = pipeline.load_laptops()
+    current = pipeline.scored()
+    if not args.include_suspicious:
+        current = current[~current["Suspicious_price"]]
     drops = history.price_drops(current, db.load_prices(current["laptop_id"]), window_days=args.days,
                                 min_drop=args.min_drop / 100, recent_days=args.recent)
     if drops.empty:
@@ -95,6 +98,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--min-score", type=float, default=0.0)
     p.add_argument("--min-confidence", type=float, default=1.0)
     p.add_argument("--top", type=int, default=20)
+    p.add_argument("--include-suspicious", action="store_true", help="keep prices far below similar laptops")
     p.set_defaults(func=_best)
 
     p = sub.add_parser("drops", help="laptops whose price just fell sharply")
@@ -102,6 +106,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--days", type=int, default=30, help="compare with the highest price of the last N days")
     p.add_argument("--recent", type=int, default=7, help="only drops that happened in the last N days")
     p.add_argument("--top", type=int, default=30)
+    p.add_argument("--include-suspicious", action="store_true", help="keep prices far below similar laptops")
     p.set_defaults(func=_drops)
 
     p = sub.add_parser("import-csv", help="load the old per-day CSV files into the database")

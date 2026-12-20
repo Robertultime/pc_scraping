@@ -82,8 +82,12 @@ badly (Apple, Snapdragon, recent Intel integrated graphics). When a chip is in b
 **Value** = score − the median score of laptops at the same price, refitted on every run.
 
 When a listing leaves the GPU empty (frequent on Ledenicheur), it is taken from the model name ("… RTX 5060"),
-else from other listings with the same CPU (its integrated GPU), else from the Apple chip. Listings under 120 €
+else from other listings with the same CPU (its integrated GPU), else from the Apple chip. Listings under 50 €
 (sleeves, chargers) are ignored.
+
+A price below 40 % of what laptops with the same GPU usually cost (e.g. an RTX 4070 laptop at 125 € on a
+marketplace) is flagged as **suspicious** and left out of best deals and price drops unless you ask for it
+(`--include-suspicious`, or the toggle in the dashboard).
 
 When both sites list the same laptop (same manufacturer reference in the name, e.g. `TUF507RW-HN071W`), it
 appears once: specs from the more detailed listing, price and link from the cheaper offer.

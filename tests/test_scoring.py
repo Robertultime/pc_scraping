@@ -102,3 +102,15 @@ def test_fill_missing_gpu():
     assert out[2] == "Intel Iris Xe Graphics (80 EU)"  # same CPU elsewhere
     assert out[3] == "Apple M5 Pro GPU"
     assert out[4] is None or pd.isna(out[4])  # bogus value dropped, nothing to infer it from
+
+
+def test_suspicious_price_is_flagged_and_left_out():
+    rows = [_laptop(f"normal-{i}", 1000 + 10 * i, "AMD Ryzen 7 7840HS (8 coeurs x 5.10 GHz)",
+                    "Nvidia GeForce RTX 4060 (Mobile) (8 Go)") for i in range(6)]
+    rows.append(_laptop("too-cheap", 125, "AMD Ryzen 7 7840HS (8 coeurs x 5.10 GHz)", "Nvidia GeForce RTX 4060 (Mobile) (8 Go)"))
+    df = scoring.score(pd.DataFrame(rows), BENCHES).set_index("Name")
+    assert df.loc["too-cheap", "Suspicious_price"]
+    assert not df.loc["normal-0", "Suspicious_price"]
+    best = scoring.best_deals(df.reset_index(), top=None)
+    assert "too-cheap" not in best["Name"].tolist()
+    assert "too-cheap" in scoring.best_deals(df.reset_index(), top=None, include_suspicious=True)["Name"].tolist()
