@@ -1,0 +1,78 @@
+import numpy as np
+import pandas as pd
+
+from pc_scraping import scoring
+
+
+def _laptop(name, price, cpu, gpu, ram="16 Go DDR5 - 5600 MHz", mem="512 Go (SSD)"):
+    return {"Name": name, "Price": price, "CPU": cpu, "GPU": gpu, "RAM": ram, "Memory": mem,
+            "Res": "Résolution Full HD 1920 x 1080 pixels", "Screen": 'Écran 15.6" LCD - IPS 144 Hz',
+            "OS": "Windows 11", "Wifi": "Wi-Fi 6", "Seller": "Shop", "PC_url": f"https://x/{name}", "Img_url": None}
+
+
+CPU = pd.DataFrame({"Name": ["Intel Core i5-13420H", "AMD Ryzen 7 7840HS"], "Note": [20000, 29000]})
+GPU = pd.DataFrame({"Name": ["GeForce RTX 4060 Laptop GPU", "GeForce RTX 4090 Laptop GPU", "Intel Graphics"],
+                    "Note": [16000, 30000, 2500]})
+CPU_ST = pd.DataFrame({"Name": ["Intel Core i5-13420H", "AMD Ryzen 7 7840HS"], "Note": [3500, 3900]})
+
+
+def _scored(**kw):
+    laptops = pd.DataFrame([
+        _laptop("cheap-igpu", 500, "Intel Core i5-13420H (8 coeurs x 4.60 GHz)", "Intel Intel Graphics"),
+        _laptop("mid-4060", 1000, "Intel Core i5-13420H (8 coeurs x 4.60 GHz)", "Nvidia GeForce RTX 4060 (Mobile) (8 Go)"),
+        _laptop("mid-4060-amd", 1100, "AMD Ryzen 7 7840HS (8 coeurs x 5.10 GHz)", "Nvidia GeForce RTX 4060 (Mobile) (8 Go)"),
+        _laptop("top-4090", 3500, "AMD Ryzen 7 7840HS (8 coeurs x 5.10 GHz)", "Nvidia GeForce RTX 4090 (Mobile) (16 Go)"),
+        _laptop("unknown-gpu", 900, "AMD Ryzen 7 7840HS (8 coeurs x 5.10 GHz)", "Mystery GPU 9000"),
+        _laptop("dup-offer", 1200, "Intel Core i5-13420H (8 coeurs x 4.60 GHz)", "Nvidia GeForce RTX 4060 (Mobile) (8 Go)"),
+    ])
+    laptops.loc[5, "PC_url"] = "https://x/mid-4060"  # same model, more expensive shop
+    return scoring.score(laptops, CPU, GPU, cpu_single=CPU_ST, **kw)
+
+
+def test_keeps_unmatched_laptops_with_lower_confidence():
+    df = _scored()
+    row = df.set_index("Name").loc["unknown-gpu"]
+    assert row["Confidence"] == 0.5
+    assert np.isfinite(row["Note_Finale"])
+
+
+def test_duplicate_offers_keep_cheapest():
+    df = _scored()
+    assert (df["PC_url"] == "https://x/mid-4060").sum() == 1
+    assert df.set_index("PC_url").loc["https://x/mid-4060", "Price"] == 1000
+
+
+def test_scores_are_bounded_and_ordered():
+    df = _scored().set_index("Name")
+    for col in scoring.DEFAULT_WEIGHTS:
+        assert df[col].between(0, 1).all(), col
+    assert df.loc["top-4090", "Note_GPU"] > df.loc["mid-4060", "Note_GPU"] > df.loc["cheap-igpu", "Note_GPU"]
+    assert df.loc["mid-4060-amd", "Note_CPU_ST"] > df.loc["mid-4060", "Note_CPU_ST"]
+
+
+def test_weights_change_the_ranking():
+    gpu_only = _scored(weights={"Note_GPU": 1}).set_index("Name")["Note_Finale"]
+    assert gpu_only["top-4090"] == gpu_only.max()
+
+
+def test_log_scale_resists_outliers():
+    values = pd.Series([1000, 2000, 4000, 8000, 1_000_000])
+    scaled = scoring.log_scale(values, 0.0, 0.75)
+    assert scaled.iloc[3] == 1.0 and scaled.iloc[4] == 1.0  # the outlier is clipped
+    assert 0 < scaled.iloc[1] < scaled.iloc[2] < 1
+
+
+def test_expected_score_is_non_decreasing():
+    rng = np.random.default_rng(0)
+    price = pd.Series(rng.uniform(300, 3000, 300))
+    score = pd.Series(np.log(price) / 10 + rng.normal(0, 0.05, 300))
+    expected = scoring.expected_score(price, score).to_numpy()[np.argsort(price.to_numpy())]
+    assert (np.diff(expected) >= -1e-12).all()
+
+
+def test_best_deals_respects_price_and_confidence():
+    df = _scored()
+    best = scoring.best_deals(df, max_price=1500, min_confidence=1.0, top=None)
+    assert (best["Price"] <= 1500).all()
+    assert "unknown-gpu" not in best["Name"].tolist()
+    assert best["Note_diff"].is_monotonic_decreasing

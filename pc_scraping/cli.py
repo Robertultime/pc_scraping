@@ -1,0 +1,78 @@
+"""Command line entry point: ``python -m pc_scraping --help``."""
+from __future__ import annotations
+
+import argparse
+import logging
+import subprocess
+import sys
+
+import pandas as pd
+
+from . import config, pipeline, scoring
+
+SHOW = ["Name", "Price", "Note_Finale", "Note_diff", "Confidence", "CPU_match", "GPU_match", "RAM_Go", "Mem_Go", "PC_url"]
+
+
+def _scrape(args) -> None:
+    if not args.bench_only:
+        pipeline.update_laptops(max_pages=args.max_pages, workers=args.workers)
+    if not args.laptops_only:
+        pipeline.update_benchmarks()
+
+
+def _best(args) -> None:
+    df = scoring.best_deals(pipeline.scored(), max_price=args.max_price, min_score=args.min_score,
+                            min_confidence=args.min_confidence, top=args.top)
+    with pd.option_context("display.width", 200, "display.max_colwidth", 60, "display.max_columns", None):
+        print(df[SHOW].to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+
+
+def _coverage(args) -> None:
+    df = pipeline.prepared()
+    print(f"{len(df)} laptops")
+    for col in ("CPU", "GPU"):
+        matched = df[f"{col}_match"].notna()
+        print(f"{col}: {matched.mean():.0%} matched to a PassMark score")
+        missing = df.loc[~matched, col].value_counts().head(args.top)
+        if not missing.empty:
+            print(f"  most common unmatched {col}s (add them to matching.{col}_OVERRIDES):")
+            for name, count in missing.items():
+                print(f"    {count:4d}  {name}")
+    for col, label in (("CPU_ST_mark", "CPU single-thread"), ("CPU_eff_mark", "CPU efficiency")):
+        print(f"{label}: {df[col].notna().mean():.0%} covered")
+
+
+def _app(args) -> None:
+    subprocess.run([sys.executable, "-m", "streamlit", "run", str(config.ROOT / "app.py")], check=False)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="pc_scraping", description="Find the laptops with the best specs for their price.")
+    parser.add_argument("-v", "--verbose", action="store_true")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("scrape", help="download today's laptops and benchmark scores")
+    p.add_argument("--max-pages", type=int, help="stop after N listing pages (for a quick test)")
+    p.add_argument("--workers", type=int, default=config.DEFAULT_WORKERS, help="parallel downloads (default %(default)s)")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--laptops-only", action="store_true")
+    group.add_argument("--bench-only", action="store_true")
+    p.set_defaults(func=_scrape)
+
+    p = sub.add_parser("best", help="print the best deals from the latest snapshot")
+    p.add_argument("--max-price", type=float)
+    p.add_argument("--min-score", type=float, default=0.0)
+    p.add_argument("--min-confidence", type=float, default=1.0)
+    p.add_argument("--top", type=int, default=20)
+    p.set_defaults(func=_best)
+
+    p = sub.add_parser("coverage", help="show how many CPUs/GPUs were matched to a benchmark")
+    p.add_argument("--top", type=int, default=15)
+    p.set_defaults(func=_coverage)
+
+    p = sub.add_parser("app", help="open the Streamlit dashboard")
+    p.set_defaults(func=_app)
+
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(message)s")
+    args.func(args)
