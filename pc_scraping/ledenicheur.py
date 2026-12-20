@@ -28,7 +28,7 @@ _SIMPLE = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f", "v": "\v", "0"
 PROP_SCREEN, PROP_RAM, PROP_CPU, PROP_GPU = "4461", "11288", "1584", "1124"
 
 _CPU_IN_NAME = re.compile(
-    r"(Core\s+Ultra\s+[X\d]\w*\s+\w+|Core\s+i\d-\w+|Core\s+\d\s+\w+|Ryzen\s+(?:AI\s+)?(?:Max\+?\s+|\d\s+)(?:HX\s+|PRO\s+)?\w+"
+    r"(Core\s+Ultra\s+X?\d\s+\d{3}[A-Z]*|Core\s+i\d-\w+|Core\s+\d\s+\w+|Ryzen\s+(?:AI\s+)?(?:Max\+?\s+|\d\s+)(?:HX\s+|PRO\s+)?\w+"
     r"|Snapdragon\s+X\d?(?:\s+(?:Elite|Plus))?(?:\s+Extreme)?|Apple\s+M\d(?:\s+(?:Pro|Max))?|M\d(?:\s+(?:Pro|Max))?(?=\s+\d+C)"
     r"|Celeron\s+\w+|Pentium\s+\w+|Intel\s+N\d{2,3}|Athlon\s+\w+(?:\s+\w+)?|Kompanio\s+\w+)",
     re.I,
