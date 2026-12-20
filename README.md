@@ -64,7 +64,7 @@ All three numbers are settings, in the CLI and in the dashboard.
 
 | Criterion | Source | Scale |
 |---|---|---|
-| GPU | PassMark G3D Mark + Notebookcheck 3DMark Time Spy | each log-scaled between the 2nd and 98th percentile of listed laptops, then averaged |
+| GPU | PassMark G3D Mark + Notebookcheck 3DMark Time Spy + Notebookcheck rating (covers Apple GPUs) | each log-scaled between the 2nd and 98th percentile of listed laptops, then averaged |
 | CPU multi-thread | PassMark CPU Mark + Notebookcheck Cinebench R23 Multi | same |
 | CPU single-thread | PassMark single-thread + Notebookcheck Cinebench R23 Single | same |
 | CPU efficiency | PassMark CPU Mark per watt | same |
@@ -80,6 +80,10 @@ Notebookcheck's numbers are averages measured on the laptops it reviewed, and it
 badly (Apple, Snapdragon, recent Intel integrated graphics). When a chip is in both, the two are averaged.
 
 **Value** = score − the median score of laptops at the same price, refitted on every run.
+
+When a listing leaves the GPU empty (frequent on Ledenicheur), it is taken from the model name ("… RTX 5060"),
+else from other listings with the same CPU (its integrated GPU), else from the Apple chip. Listings under 120 €
+(sleeves, chargers) are ignored.
 
 When both sites list the same laptop (same manufacturer reference in the name, e.g. `TUF507RW-HN071W`), it
 appears once: specs from the more detailed listing, price and link from the cheaper offer.

@@ -69,6 +69,7 @@ def test_gpu_matching(raw, expected):
     ("Apple M5Pro", "Apple M5 Pro 18 Core"),
     ("Snapdragon X2 Elite X2E-84-100", "Snapdragon X2 Elite - X2E84100 - Qualcomm Oryo"),
     ("i5 7200U", "Intel Core i5-7200U @ 2.50GHz"),
+    ("Qualcomm Snapdragon X2 Elite X2-80-100", "Snapdragon X2 Elite - X2E80100 - Qualcomm Oryo"),
     ("i3 1315U", "Intel Core i3-1315U"),
 ])
 def test_cpu_matching(raw, expected):

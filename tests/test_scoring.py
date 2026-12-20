@@ -89,3 +89,16 @@ def test_second_source_fills_gaps():
     assert df.loc["unknown-gpu", "GPU_match_nbc"] == "Mystery GPU 9000"
     # both sources agree on the order, so the order is kept
     assert df.loc["top-4090", "Note_GPU"] > df.loc["mid-4060", "Note_GPU"]
+
+
+def test_fill_missing_gpu():
+    df = pd.DataFrame({
+        "Name": ["Asus V16 Core 7 240H 32 Go RTX 5060", "Dell 15 i5-1334U", "HP 15 i5-1334U", "MacBook Air M5", "Old"],
+        "CPU": ["Core 7 240H", "Intel Core i5-1334U (10 coeurs x 4.6 GHz)", "Intel Core i5-1334U", "Apple M5 Pro", "Core Ultra 7 255HX"],
+        "GPU": [None, "Intel Iris Xe Graphics (80 EU)", None, None, "Intel GMA X3000"],
+    })
+    out = scoring.fill_missing_gpu(df)["GPU"].tolist()
+    assert out[0] == "RTX 5060"  # from the name
+    assert out[2] == "Intel Iris Xe Graphics (80 EU)"  # same CPU elsewhere
+    assert out[3] == "Apple M5 Pro GPU"
+    assert out[4] is None or pd.isna(out[4])  # bogus value dropped, nothing to infer it from

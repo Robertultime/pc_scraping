@@ -33,13 +33,19 @@ _NOISE = {"intel", "amd", "nvidia", "qualcomm", "apple", "silicon", "arm", "gefo
 
 
 _CORE_COUNT = re.compile(r"\b\d+\s*[- ]?\s*(?:cores?|c(?:oe|œ)urs|c)\b|\b0 mhz\b", re.I)
-_SNAPDRAGON_CODE = re.compile(r"\b(X\d[EP])-?(\d{2})-?(\d{3})\b", re.I)  # X2E-84-100 == X2E84100
+_SNAPDRAGON_CODE = re.compile(r"\b(X\d)([EP])?-?(\d{2})-?(\d{3})\b", re.I)  # X2E-84-100 == X2E84100
 _APPLE_SUFFIX = re.compile(r"\b(M\d)(Pro|Max|Ultra)\b", re.I)  # "M5Pro" -> "M5 Pro"
 
 
 def normalize(name: str) -> str:
     """Spellings that differ between sites but mean the same chip."""
-    name = _SNAPDRAGON_CODE.sub(lambda m: (m.group(1) + m.group(2) + m.group(3)).upper(), name)
+    def snapdragon(m: re.Match) -> str:
+        # Some listings drop the letter ("X2-88-100"); Elite codes use E, Plus codes P.
+        letter = m.group(2) or ("P" if re.search(r"\bPlus\b", name, re.I) else "E")
+        return (m.group(1) + letter + m.group(3) + m.group(4)).upper()
+
+    if re.search(r"snapdragon", name, re.I):
+        name = _SNAPDRAGON_CODE.sub(snapdragon, name)
     name = _APPLE_SUFFIX.sub(r"\1 \2", name)
     name = re.sub(r"\b\d+(?:\.\d+)?\s*TFLOPS\b", " ", name, flags=re.I)
     return _CORE_COUNT.sub(" ", name)  # core counts are variants, not models

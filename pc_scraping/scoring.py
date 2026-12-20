@@ -19,6 +19,8 @@ What changed compared with the old note.py, and why:
 """
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -47,6 +49,9 @@ WEIGHT_LABELS = {
 }
 # Sub-scores that come from benchmarks; Confidence measures their coverage.
 CORE = ("Note_GPU", "Note_CPU")
+
+# Below this, a listing is an accessory (sleeve, charger) or a broken offer.
+MIN_PRICE = 120
 
 PANEL_SCORE = {"OLED": 1.0, "Mini-LED": 1.0, "IPS": 0.6, "VA": 0.4, "TN": 0.1}
 
@@ -90,12 +95,13 @@ SOURCES = [
     ("CPU_eff_mark", "passmark_cpu_eff", matching.match_cpus, None),
     ("GPU_mark", "passmark_gpu", matching.match_gpus, "GPU_match"),
     ("GPU_timespy", "nbc_gpu_timespy", matching.match_gpus, "GPU_match_nbc"),
+    ("GPU_nbc_rating", "nbc_gpu_rating", matching.match_gpus, "GPU_match_nbc_rating"),
     ("CPU_r23", "nbc_cpu_multi", matching.match_cpus, "CPU_match_nbc"),
     ("CPU_r23_st", "nbc_cpu_single", matching.match_cpus, None),
 ]
 # Sub-score -> raw columns averaged into it (after scaling each one).
 COMPONENTS = {
-    "Note_GPU": ["GPU_mark", "GPU_timespy"],
+    "Note_GPU": ["GPU_mark", "GPU_timespy", "GPU_nbc_rating"],
     "Note_CPU": ["CPU_mark", "CPU_r23"],
     "Note_CPU_ST": ["CPU_ST_mark", "CPU_r23_st"],
     "Note_Eff": ["CPU_eff_mark"],
@@ -113,6 +119,44 @@ def attach_benchmarks(df: pd.DataFrame, benches: dict[str, pd.DataFrame | None])
         df[col] = names.map(lookup).astype(float)
         if name_col:
             df[name_col] = names
+    # One column saying which Notebookcheck GPU entry was used, if any.
+    if "GPU_match_nbc_rating" in df:
+        df["GPU_match_nbc"] = df["GPU_match_nbc"].fillna(df.pop("GPU_match_nbc_rating"))
+    return df
+
+
+_DGPU = r"(?:GeForce\s+)?(?:RTX|GTX)\s*(?:PRO\s+)?A?\d{3,4}(?:\s*Ti)?|Radeon\s+RX\s*\d{4}[A-Z]*|Arc\s+[AB]\d{3}M?"
+_DGPU_IN_NAME = re.compile(rf"\b({_DGPU})\b", re.I)
+_DGPU_ANY = re.compile(rf"\b(?:{_DGPU})\b", re.I)
+# Values some listings put in the GPU field that are clearly wrong for a modern laptop.
+_BOGUS_GPU = re.compile(r"\bGMA\b|^Non inclus$", re.I)
+_APPLE_CHIP = re.compile(r"\b(M\d)(?:\s*(Pro|Max|Ultra))?\b")
+
+
+def _cpu_key(cpu) -> frozenset | None:
+    toks = matching._model_tokens(matching._tokens(matching.clean_cpu_name(cpu)))
+    return frozenset(toks) if toks else None
+
+
+def fill_missing_gpu(df: pd.DataFrame) -> pd.DataFrame:
+    """Some listings (mostly Ledenicheur) leave the GPU empty. Take a
+    dedicated GPU from the model name, else the integrated GPU that other
+    listings give for the same CPU, else the GPU of an Apple chip."""
+    df = df.copy()
+    df.loc[df["GPU"].astype(str).str.contains(_BOGUS_GPU), "GPU"] = None
+    missing = df["GPU"].isna() | (df["GPU"].astype(str).str.strip() == "")
+    from_name = df.loc[missing, "Name"].astype(str).str.extract(_DGPU_IN_NAME, expand=False)
+    df.loc[missing, "GPU"] = from_name
+    # Integrated GPU learned from the listings that state it: laptops with the
+    # same CPU and no dedicated GPU (comparez-malin always gives the GPU).
+    key = df["CPU"].map(_cpu_key)
+    integrated = df["GPU"].notna() & ~df["GPU"].astype(str).str.contains(_DGPU_ANY)
+    igpu = df[integrated & key.notna()].groupby(key[integrated & key.notna()])["GPU"].agg(lambda g: g.mode().iat[0])
+    still = df["GPU"].isna()
+    df.loc[still, "GPU"] = key[still].map(igpu)
+    still = df["GPU"].isna() & df["CPU"].astype(str).str.contains(r"Apple|^M\d", regex=True)
+    apple = df.loc[still, "CPU"].astype(str).str.extract(_APPLE_CHIP)
+    df.loc[still, "GPU"] = ("Apple " + apple[0] + (" " + apple[1]).fillna("") + " GPU").where(apple[0].notna())
     return df
 
 
@@ -171,10 +215,10 @@ def final_score(df: pd.DataFrame, weights: dict[str, float] | None = None) -> pd
 def prepare(laptops: pd.DataFrame, benches: dict[str, pd.DataFrame | None]) -> pd.DataFrame:
     """Everything that does not depend on the weights (cache this one)."""
     df = laptops.dropna(subset=["Price"])
-    df = df[df["Price"] > 0]
+    df = df[df["Price"] >= MIN_PRICE]
     # Same offer page seen twice: keep the cheapest.
     df = df.sort_values("Price").drop_duplicates("PC_url").reset_index(drop=True)
-    df = specs.expand_specs(df)
+    df = specs.expand_specs(fill_missing_gpu(df))
     df = attach_benchmarks(df, benches)
     return sub_scores(df)
 

@@ -30,7 +30,7 @@ BENCH_SOURCES = {
     "Notebookcheck CPU": notebookcheck.scrape_cpu,
 }
 BENCH_KINDS = ["passmark_cpu", "passmark_gpu", "passmark_cpu_single", "passmark_cpu_eff",
-               "nbc_gpu_timespy", "nbc_cpu_multi", "nbc_cpu_single"]
+               "nbc_gpu_timespy", "nbc_gpu_rating", "nbc_cpu_multi", "nbc_cpu_single"]
 
 
 def update_laptops(sources=None, max_pages: int | None = None, workers: int = config.DEFAULT_WORKERS) -> None:
@@ -70,7 +70,7 @@ def import_csv_history() -> None:
 
 
 # ------------------------------------------------------------------ merging
-_SKU_TOKEN = re.compile(r"[A-Z0-9][A-Z0-9-]{6,}[A-Z0-9]")
+_SKU_TOKEN = re.compile(r"[A-Z0-9][A-Z0-9.-]{6,}[A-Z0-9]")  # dots: Acer "NX.H0FEF.003"
 
 
 def _sku_tokens(name) -> set[str]:

@@ -74,7 +74,9 @@ def _as_bench(df: pd.DataFrame, column: str) -> pd.DataFrame:
 
 def scrape_gpu() -> dict[str, pd.DataFrame]:
     df = _scrape(config.NBC_GPU_URL)
-    return {"nbc_gpu_timespy": _as_bench(df, "3DMark Time Spy Graphics")}
+    # Time Spy only runs on Windows; the overall rating also covers Apple GPUs.
+    return {"nbc_gpu_timespy": _as_bench(df, "3DMark Time Spy Graphics"),
+            "nbc_gpu_rating": _as_bench(df, "Perf. Rating")}
 
 
 def scrape_cpu() -> dict[str, pd.DataFrame]:
