@@ -13,11 +13,16 @@ GPU_BENCH = [
     "Intel Arc B390 GPU", "Intel Graphics", "Intel UHD Graphics", "Intel UHD Graphics 620", "Intel Iris Xe",
     "RTX PRO 500 Blackwell Generation Laptop GPU", "RTX PRO 500 Blackwell Embedded GPU",
     "RTX 500 Ada Generation Laptop GPU", "Radeon 8060S", "Radeon RX Vega 8", "Radeon Vega 8",
+    # Notebookcheck spellings
+    "Apple M5 10-Core GPU", "Apple M5 8-Core GPU", "Apple M5 Pro 20-Core GPU", "Qualcomm SD X Adreno X1-85 3.8 TFLOPS",
 ]
 CPU_BENCH = [
     "Intel Core Ultra 7 155H", "Intel Core Ultra 7 155U", "Intel Core i5-1335U", "Intel Core i5-13420H",
     "AMD Ryzen 7 5825U", "AMD Ryzen 5 PRO 7530U", "AMD Ryzen 5 7530U", "Intel Core 7 230H",
     "Intel Celeron N4500 @ 1.10GHz", "AMD Ryzen AI 9 HX 370", "AMD Ryzen AI 9 365", "Apple M3 Pro 12 Core",
+    "Apple M5 Pro 18 Core", "Apple M5 Max 18 Core", "Apple M5 10 Core", "ARM Apple M5 Ultra 36 Core 0 MHz",
+    "Snapdragon X2 Elite - X2E84100 - Qualcomm Oryo", "Snapdragon X2 Elite - X2E80100 - Qualcomm Oryo",
+    "Intel Core i5-7200U @ 2.50GHz", "Intel Core i3-1315U", "Intel Core i3-1315UE",
 ]
 
 
@@ -40,6 +45,9 @@ CPU_BENCH = [
     ("Nvidia RTX 500 ADA (4 Go)", "RTX 500 Ada Generation Laptop GPU"),
     ("AMD Radeon RX 8060S", "Radeon 8060S"),
     ("AMD Radeon RX Vega 8", "Radeon RX Vega 8"),
+    ("Apple M5 (10/10c)", "Apple M5 10-Core GPU"),
+    ("Apple M5 Pro", "Apple M5 Pro 20-Core GPU"),
+    ("Adreno X1-85", "Qualcomm SD X Adreno X1-85 3.8 TFLOPS"),
     ("ARM Mali-G57 MC2", None),
     ("Apple A18 Pro", None),
 ])
@@ -57,6 +65,11 @@ def test_gpu_matching(raw, expected):
     ("AMD Ryzen AI 9 HX 370 (12 coeurs x 5.10 GHz)", "AMD Ryzen AI 9 HX 370"),
     ("Apple Silicon M3 Pro (12 / 18c)", "Apple M3 Pro 12 Core"),
     ("Qualcomm Snapdragon X (8 coeurs x 2.98 GHz)", None),
+    ("Apple M5 (10 coeurs)", "Apple M5 10 Core"),
+    ("Apple M5Pro", "Apple M5 Pro 18 Core"),
+    ("Snapdragon X2 Elite X2E-84-100", "Snapdragon X2 Elite - X2E84100 - Qualcomm Oryo"),
+    ("i5 7200U", "Intel Core i5-7200U @ 2.50GHz"),
+    ("i3 1315U", "Intel Core i3-1315U"),
 ])
 def test_cpu_matching(raw, expected):
     assert matching.match_cpus(pd.Series([raw]), CPU_BENCH).iloc[0] == expected
