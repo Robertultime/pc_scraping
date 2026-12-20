@@ -2,9 +2,11 @@
 
 Find the laptops with the best specs for their price.
 
-It scrapes every laptop listed on [comparez-malin.fr](https://www.comparez-malin.fr/informatique/pc-portable/),
-matches each CPU and GPU to its [PassMark](https://www.cpubenchmark.net/) score, rates every laptop
-and ranks them by **value**: how much better a laptop is than what its price usually buys.
+It scrapes every laptop listed on [comparez-malin.fr](https://www.comparez-malin.fr/informatique/pc-portable/)
+and [ledenicheur.fr](https://ledenicheur.fr/c/ordinateur-portable), matches each CPU and GPU to its
+[PassMark](https://www.cpubenchmark.net/) and [Notebookcheck](https://www.notebookcheck.net/Mobile-Graphics-Cards-Benchmark-List.844.0.html)
+scores, rates every laptop and ranks them by **value**: how much better a laptop is than what its price usually buys.
+It keeps a price history and flags **sudden price drops**.
 
 ## Setup
 
@@ -15,33 +17,56 @@ pip install -r requirements.txt
 ## Use
 
 ```bash
-python -m pc_scraping scrape                 # today's laptops + all benchmarks (≈200 pages, a few minutes)
-python -m pc_scraping scrape --max-pages 3   # quick test run
-python -m pc_scraping scrape --bench-only    # only refresh PassMark scores
+python -m pc_scraping scrape                        # both sites + all benchmarks (a few minutes)
+python -m pc_scraping scrape --source ledenicheur   # one site only
+python -m pc_scraping scrape --max-pages 3          # quick test run
+python -m pc_scraping scrape --bench-only           # only refresh benchmark scores
 
-python -m pc_scraping best --max-price 1200  # best deals in the terminal
-python -m pc_scraping coverage               # which CPUs/GPUs have no benchmark match
-python -m pc_scraping app                    # dashboard (same as: streamlit run app.py)
+python -m pc_scraping best --max-price 1200   # best deals in the terminal
+python -m pc_scraping drops --min-drop 15     # laptops whose price just fell by 15 % or more
+python -m pc_scraping coverage                # which CPUs/GPUs have no benchmark match
+python -m pc_scraping stats                   # database size and last scrapes
+python -m pc_scraping app                     # dashboard (same as: streamlit run app.py)
 ```
 
-Each scrape writes one CSV per day in `data/` (`pc_dataframe/`, `CPU_bench/`, `GPU_bench/`,
-`CPU_single_bench/`, `CPU_eff_bench/`). Run it regularly to build a price history, which the dashboard shows.
+Run `scrape` regularly (e.g. once a day with cron or the Windows Task Scheduler) to build the price history.
+
+## Storage
+
+Everything lives in one SQLite file, `data/pc_scraping.sqlite`:
+
+| Table | Content |
+|---|---|
+| `laptops` | one row per offer page: specs, source site, first and last day seen |
+| `prices` | one row **only when the price or cheapest shop changes** |
+| `scrapes` | which site was scraped on which day |
+| `benchmarks` | latest score per chip and benchmark |
+
+The 17 old daily CSV snapshots (22 MB, ~36,000 rows) became 8,800 price rows in a 2.6 MB database.
+`python -m pc_scraping import-csv` re-imports CSVs in the old format if you have more of them.
+
+## Price drops
+
+A laptop is flagged when its current price is at least *N* % below its highest price over the last 30 days
+(the price in force at the start of the window counts), and the drop happened in the last 7 days.
+All three numbers are settings, in the CLI and in the dashboard.
 
 ## Dashboard
 
-* **Best deals**: the laptops under your budget, sorted by value, with a link to the offer.
+* **Best deals**: the laptops under your budget, sorted by value, with a link to the cheapest offer.
+* **Price drops**: laptops whose price just fell, with their score and value.
 * **What matters to you**: one slider per criterion, so a gamer and an office user get different rankings.
 * **Score vs price**: every laptop against the curve of what each price usually buys.
-* **Price history**: price of the selected laptops over all snapshots.
+* **Price history**: price of the selected laptops over time.
 * **Benchmark coverage**: CPUs/GPUs that could not be matched, to fix with an override.
 
 ## How the score works
 
 | Criterion | Source | Scale |
 |---|---|---|
-| GPU | PassMark G3D Mark | log, between the 2nd and 98th percentile of listed laptops |
-| CPU multi-thread | PassMark CPU Mark | same |
-| CPU single-thread | PassMark single-thread | same |
+| GPU | PassMark G3D Mark + Notebookcheck 3DMark Time Spy | each log-scaled between the 2nd and 98th percentile of listed laptops, then averaged |
+| CPU multi-thread | PassMark CPU Mark + Notebookcheck Cinebench R23 Multi | same |
+| CPU single-thread | PassMark single-thread + Notebookcheck Cinebench R23 Single | same |
 | CPU efficiency | PassMark CPU Mark per watt | same |
 | RAM, storage | listing | sigmoid, most reward for the first gigabytes |
 | Resolution | listing | log of pixels, 1366×768 → 0, 3840×2400 → 1 |
@@ -51,7 +76,13 @@ The final score is the weighted mean (default weights favour the GPU, as before)
 estimated (low for an unknown GPU, median otherwise) and lower the **Coverage** column, so you can
 filter on laptops whose CPU and GPU were really found.
 
-**Value** = score − the median score of laptops at the same price, refitted on every snapshot.
+Notebookcheck's numbers are averages measured on the laptops it reviewed, and it covers chips PassMark names
+badly (Apple, Snapdragon, recent Intel integrated graphics). When a chip is in both, the two are averaged.
+
+**Value** = score − the median score of laptops at the same price, refitted on every run.
+
+When both sites list the same laptop (same manufacturer reference in the name, e.g. `TUF507RW-HN071W`), it
+appears once: specs from the more detailed listing, price and link from the cheaper offer.
 
 ### Fixing a wrong or missing match
 
@@ -67,15 +98,19 @@ GPU_OVERRIDES = {"Apple M5 GPU": "Apple M5 10 Core"}
 ```
 pc_scraping/
   laptops.py     scrape and parse the comparez-malin listing
+  ledenicheur.py scrape the ledenicheur listing (embedded JSON)
   benchmarks.py  scrape PassMark charts
+  notebookcheck.py  scrape Notebookcheck benchmark lists
+  db.py          SQLite storage
+  history.py     price drops and price history
   specs.py       parse RAM, storage, screen, resolution strings
   matching.py    match CPU/GPU names to PassMark names
   scoring.py     sub-scores, final score, value, best deals
-  pipeline.py    scrape → save → load → score
+  pipeline.py    scrape → save → load → merge sites → score
   cli.py         command line
 app.py           Streamlit dashboard
 tests/           pytest suite, with real HTML from both sites as fixtures
-data/            daily snapshots
+data/            the SQLite database (and an older pc_info.csv export)
 notebooks/       exploration notebooks (not used by the package)
 ```
 

@@ -34,12 +34,17 @@ def get_session() -> requests.Session:
     return session
 
 
-def get_soup(url: str) -> BeautifulSoup | None:
-    """Download ``url`` and parse it. Returns None (and logs why) on failure."""
+def get_html(url: str) -> str | None:
+    """Download ``url``. Returns None (and logs why) on failure."""
     try:
         response = get_session().get(url, timeout=config.REQUEST_TIMEOUT)
         response.raise_for_status()
     except requests.RequestException as exc:
         log.warning("Request failed for %s: %s", url, exc)
         return None
-    return BeautifulSoup(response.text, "html.parser")
+    return response.text
+
+
+def get_soup(url: str) -> BeautifulSoup | None:
+    html = get_html(url)
+    return BeautifulSoup(html, "html.parser") if html is not None else None

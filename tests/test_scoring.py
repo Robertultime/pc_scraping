@@ -14,6 +14,10 @@ CPU = pd.DataFrame({"Name": ["Intel Core i5-13420H", "AMD Ryzen 7 7840HS"], "Not
 GPU = pd.DataFrame({"Name": ["GeForce RTX 4060 Laptop GPU", "GeForce RTX 4090 Laptop GPU", "Intel Graphics"],
                     "Note": [16000, 30000, 2500]})
 CPU_ST = pd.DataFrame({"Name": ["Intel Core i5-13420H", "AMD Ryzen 7 7840HS"], "Note": [3500, 3900]})
+# Notebookcheck knows the integrated GPU that PassMark does not.
+NBC_GPU = pd.DataFrame({"Name": ["NVIDIA GeForce RTX 4060 Laptop GPU", "NVIDIA GeForce RTX 4090 Laptop GPU", "Mystery GPU 9000"],
+                        "Note": [10500, 20000, 3000]})
+BENCHES = {"passmark_cpu": CPU, "passmark_gpu": GPU, "passmark_cpu_single": CPU_ST}
 
 
 def _scored(**kw):
@@ -26,7 +30,8 @@ def _scored(**kw):
         _laptop("dup-offer", 1200, "Intel Core i5-13420H (8 coeurs x 4.60 GHz)", "Nvidia GeForce RTX 4060 (Mobile) (8 Go)"),
     ])
     laptops.loc[5, "PC_url"] = "https://x/mid-4060"  # same model, more expensive shop
-    return scoring.score(laptops, CPU, GPU, cpu_single=CPU_ST, **kw)
+    benches = {**BENCHES, **kw.pop("benches", {})}
+    return scoring.score(laptops, benches, **kw)
 
 
 def test_keeps_unmatched_laptops_with_lower_confidence():
@@ -76,3 +81,11 @@ def test_best_deals_respects_price_and_confidence():
     assert (best["Price"] <= 1500).all()
     assert "unknown-gpu" not in best["Name"].tolist()
     assert best["Note_diff"].is_monotonic_decreasing
+
+
+def test_second_source_fills_gaps():
+    df = _scored(benches={"nbc_gpu_timespy": NBC_GPU}).set_index("Name")
+    assert df.loc["unknown-gpu", "Confidence"] == 1.0
+    assert df.loc["unknown-gpu", "GPU_match_nbc"] == "Mystery GPU 9000"
+    # both sources agree on the order, so the order is kept
+    assert df.loc["top-4090", "Note_GPU"] > df.loc["mid-4060", "Note_GPU"]

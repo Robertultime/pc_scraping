@@ -8,31 +8,60 @@ import sys
 
 import pandas as pd
 
-from . import config, pipeline, scoring
+from . import config, db, history, pipeline, scoring
 
-SHOW = ["Name", "Price", "Note_Finale", "Note_diff", "Confidence", "CPU_match", "GPU_match", "RAM_Go", "Mem_Go", "PC_url"]
+SHOW = ["Name", "Price", "Note_Finale", "Note_diff", "Confidence", "CPU", "GPU", "RAM_Go", "Offers", "PC_url"]
 
 
 def _scrape(args) -> None:
     if not args.bench_only:
-        pipeline.update_laptops(max_pages=args.max_pages, workers=args.workers)
+        pipeline.update_laptops(sources=args.source, max_pages=args.max_pages, workers=args.workers)
     if not args.laptops_only:
         pipeline.update_benchmarks()
+
+
+def _print(df: pd.DataFrame) -> None:
+    with pd.option_context("display.width", 220, "display.max_colwidth", 55, "display.max_columns", None):
+        print(df.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
 
 
 def _best(args) -> None:
     df = scoring.best_deals(pipeline.scored(), max_price=args.max_price, min_score=args.min_score,
                             min_confidence=args.min_confidence, top=args.top)
-    with pd.option_context("display.width", 200, "display.max_colwidth", 60, "display.max_columns", None):
-        print(df[SHOW].to_string(index=False, float_format=lambda x: f"{x:.3f}"))
+    _print(df[SHOW])
+
+
+def _drops(args) -> None:
+    current = pipeline.load_laptops()
+    drops = history.price_drops(current, db.load_prices(current["laptop_id"]), window_days=args.days,
+                                min_drop=args.min_drop / 100, recent_days=args.recent)
+    if drops.empty:
+        print("No price drop found. The database needs at least two scrapes with different prices.")
+        return
+    drops["Drop"] = (drops["Drop"] * 100).round(1).astype(str) + " %"
+    _print(drops[["Name", "Price", "Previous", "Recent_high", "Drop", "Dropped_on", "Source", "PC_url"]].head(args.top))
+
+
+def _import(args) -> None:
+    pipeline.import_csv_history()
+    print(db.stats())
+
+
+def _stats(args) -> None:
+    print(f"{config.DB_PATH} ({config.DB_PATH.stat().st_size / 1e6:.1f} MB)" if config.DB_PATH.exists() else "No database yet")
+    for table, count in db.stats().items():
+        print(f"  {table:<10} {count:>8,} rows")
+    for source, date in db.latest_scrapes().items():
+        print(f"  last scrape of {source}: {date}")
 
 
 def _coverage(args) -> None:
     df = pipeline.prepared()
     print(f"{len(df)} laptops")
     for col in ("CPU", "GPU"):
-        matched = df[f"{col}_match"].notna()
-        print(f"{col}: {matched.mean():.0%} matched to a PassMark score")
+        matched = df[f"{col}_match"].notna() | df[f"{col}_match_nbc"].notna()
+        print(f"{col}: {matched.mean():.0%} matched to a benchmark "
+              f"(PassMark {df[f'{col}_match'].notna().mean():.0%}, Notebookcheck {df[f'{col}_match_nbc'].notna().mean():.0%})")
         missing = df.loc[~matched, col].value_counts().head(args.top)
         if not missing.empty:
             print(f"  most common unmatched {col}s (add them to matching.{col}_OVERRIDES):")
@@ -51,7 +80,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("scrape", help="download today's laptops and benchmark scores")
+    p = sub.add_parser("scrape", help="download today's laptops and benchmark scores into the database")
+    p.add_argument("--source", action="append", choices=list(pipeline.LAPTOP_SOURCES),
+                   help="only this laptop site (repeatable; default: all)")
     p.add_argument("--max-pages", type=int, help="stop after N listing pages (for a quick test)")
     p.add_argument("--workers", type=int, default=config.DEFAULT_WORKERS, help="parallel downloads (default %(default)s)")
     group = p.add_mutually_exclusive_group()
@@ -65,6 +96,19 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--min-confidence", type=float, default=1.0)
     p.add_argument("--top", type=int, default=20)
     p.set_defaults(func=_best)
+
+    p = sub.add_parser("drops", help="laptops whose price just fell sharply")
+    p.add_argument("--min-drop", type=float, default=10, help="minimum drop in %% (default %(default)s)")
+    p.add_argument("--days", type=int, default=30, help="compare with the highest price of the last N days")
+    p.add_argument("--recent", type=int, default=7, help="only drops that happened in the last N days")
+    p.add_argument("--top", type=int, default=30)
+    p.set_defaults(func=_drops)
+
+    p = sub.add_parser("import-csv", help="load the old per-day CSV files into the database")
+    p.set_defaults(func=_import)
+
+    p = sub.add_parser("stats", help="database size and last scrapes")
+    p.set_defaults(func=_stats)
 
     p = sub.add_parser("coverage", help="show how many CPUs/GPUs were matched to a benchmark")
     p.add_argument("--top", type=int, default=15)

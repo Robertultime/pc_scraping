@@ -7,6 +7,9 @@ What changed compared with the old note.py, and why:
   squashed every other GPU near 0, and the scale moved every day.
 * Fixed anchors for RAM, storage, resolution and screen, so a laptop's score
   does not change just because another laptop entered the listing.
+* Each CPU/GPU sub-score averages two sources when both are known:
+  PassMark and Notebookcheck (3DMark Time Spy, Cinebench R23), which is
+  measured on real laptops and covers Apple, Snapdragon and Intel iGPUs.
 * Laptops whose CPU or GPU cannot be matched are kept (they were dropped
   before). The missing score is imputed conservatively and a ``Confidence``
   column says how much of the score comes from real benchmark data.
@@ -33,9 +36,9 @@ DEFAULT_WEIGHTS = {
     "Note_Eff": 1,
 }
 WEIGHT_LABELS = {
-    "Note_GPU": "GPU (PassMark G3D)",
-    "Note_CPU": "CPU multi-thread (PassMark CPU Mark)",
-    "Note_CPU_ST": "CPU single-thread (PassMark)",
+    "Note_GPU": "GPU (PassMark G3D + 3DMark Time Spy)",
+    "Note_CPU": "CPU multi-thread (PassMark + Cinebench R23)",
+    "Note_CPU_ST": "CPU single-thread (PassMark + Cinebench R23)",
     "Note_RAM": "RAM",
     "Note_Mem": "Storage",
     "Note_Res": "Screen resolution",
@@ -80,34 +83,49 @@ def _bench_lookup(bench: pd.DataFrame | None) -> dict[str, float]:
     return dict(zip(bench["Name"], bench["Note"]))
 
 
-def attach_benchmarks(df: pd.DataFrame, cpu: pd.DataFrame, gpu: pd.DataFrame,
-                      cpu_single: pd.DataFrame | None = None, cpu_eff: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Add matched benchmark names and raw scores."""
-    df = df.copy()
-    df["CPU_match"] = matching.match_cpus(df["CPU"], cpu["Name"].tolist())
-    df["GPU_match"] = matching.match_gpus(df["GPU"], gpu["Name"].tolist())
-    df["CPU_mark"] = df["CPU_match"].map(_bench_lookup(cpu))
-    df["GPU_mark"] = df["GPU_match"].map(_bench_lookup(gpu))
+# (raw column, benchmark kind, matcher, column holding the matched name)
+SOURCES = [
+    ("CPU_mark", "passmark_cpu", matching.match_cpus, "CPU_match"),
+    ("CPU_ST_mark", "passmark_cpu_single", matching.match_cpus, None),
+    ("CPU_eff_mark", "passmark_cpu_eff", matching.match_cpus, None),
+    ("GPU_mark", "passmark_gpu", matching.match_gpus, "GPU_match"),
+    ("GPU_timespy", "nbc_gpu_timespy", matching.match_gpus, "GPU_match_nbc"),
+    ("CPU_r23", "nbc_cpu_multi", matching.match_cpus, "CPU_match_nbc"),
+    ("CPU_r23_st", "nbc_cpu_single", matching.match_cpus, None),
+]
+# Sub-score -> raw columns averaged into it (after scaling each one).
+COMPONENTS = {
+    "Note_GPU": ["GPU_mark", "GPU_timespy"],
+    "Note_CPU": ["CPU_mark", "CPU_r23"],
+    "Note_CPU_ST": ["CPU_ST_mark", "CPU_r23_st"],
+    "Note_Eff": ["CPU_eff_mark"],
+}
 
-    # Single-thread and efficiency pages use the same names as the CPU Mark
-    # page; fall back to matching when a name is not there verbatim.
-    for bench, col in ((cpu_single, "CPU_ST_mark"), (cpu_eff, "CPU_eff_mark")):
+
+def attach_benchmarks(df: pd.DataFrame, benches: dict[str, pd.DataFrame | None]) -> pd.DataFrame:
+    """Add matched benchmark names and raw scores from every available source."""
+    df = df.copy()
+    for col, kind, matcher, name_col in SOURCES:
+        bench = benches.get(kind)
         lookup = _bench_lookup(bench)
-        if not lookup:
-            df[col] = np.nan
-            continue
-        direct = df["CPU_match"].map(lookup)
-        fallback = matching.match_cpus(df["CPU"], list(lookup)).map(lookup)
-        df[col] = direct.fillna(fallback)
+        component = "CPU" if matcher is matching.match_cpus else "GPU"
+        names = matcher(df[component], list(lookup)) if lookup else pd.Series(None, index=df.index, dtype="object")
+        df[col] = names.map(lookup).astype(float)
+        if name_col:
+            df[name_col] = names
     return df
+
+
+def combine(df: pd.DataFrame, columns: list[str]) -> pd.Series:
+    """Scale each source, then average the sources a laptop has."""
+    scaled = pd.concat([log_scale(df[c]) for c in columns if c in df], axis=1)
+    return scaled.mean(axis=1, skipna=True) if not scaled.empty else pd.Series(np.nan, index=df.index)
 
 
 def sub_scores(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
-    df["Note_GPU"] = log_scale(df["GPU_mark"])
-    df["Note_CPU"] = log_scale(df["CPU_mark"])
-    df["Note_CPU_ST"] = log_scale(df["CPU_ST_mark"])
-    df["Note_Eff"] = log_scale(df["CPU_eff_mark"])
+    for note, columns in COMPONENTS.items():
+        df[note] = combine(df, columns)
     df["Note_RAM"] = sigmoid(df["RAM_Go"], 7, 2.5)
     df["Note_Mem"] = sigmoid(df["Mem_Go"], 170, 2.5)
     df["Note_Res"] = resolution_score(df["Res_w"], df["Res_h"])
@@ -150,20 +168,19 @@ def final_score(df: pd.DataFrame, weights: dict[str, float] | None = None) -> pd
     return df
 
 
-def prepare(laptops: pd.DataFrame, cpu: pd.DataFrame, gpu: pd.DataFrame,
-            cpu_single: pd.DataFrame | None = None, cpu_eff: pd.DataFrame | None = None) -> pd.DataFrame:
+def prepare(laptops: pd.DataFrame, benches: dict[str, pd.DataFrame | None]) -> pd.DataFrame:
     """Everything that does not depend on the weights (cache this one)."""
     df = laptops.dropna(subset=["Price"])
     df = df[df["Price"] > 0]
-    # Same model sold by several shops: keep the cheapest offer.
+    # Same offer page seen twice: keep the cheapest.
     df = df.sort_values("Price").drop_duplicates("PC_url").reset_index(drop=True)
     df = specs.expand_specs(df)
-    df = attach_benchmarks(df, cpu, gpu, cpu_single, cpu_eff)
+    df = attach_benchmarks(df, benches)
     return sub_scores(df)
 
 
-def score(laptops, cpu, gpu, cpu_single=None, cpu_eff=None, weights=None) -> pd.DataFrame:
-    return final_score(prepare(laptops, cpu, gpu, cpu_single, cpu_eff), weights)
+def score(laptops, benches, weights=None) -> pd.DataFrame:
+    return final_score(prepare(laptops, benches), weights)
 
 
 def best_deals(scored: pd.DataFrame, max_price: float | None = None, min_score: float = 0.0,

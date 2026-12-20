@@ -6,3 +6,6 @@ __pycache__/
 venv/
 .env
 .streamlit/secrets.toml
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
