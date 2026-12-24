@@ -5,10 +5,11 @@ import argparse
 import logging
 import subprocess
 import sys
+import webbrowser
 
 import pandas as pd
 
-from . import config, db, history, pipeline, scoring
+from . import config, db, history, pipeline, scoring, webapp
 
 SHOW = ["Name", "Price", "Note_Finale", "Note_diff", "Confidence", "CPU", "GPU", "RAM_Go", "Offers", "PC_url"]
 
@@ -78,6 +79,13 @@ def _app(args) -> None:
     subprocess.run([sys.executable, "-m", "streamlit", "run", str(config.ROOT / "app.py")], check=False)
 
 
+def _web(args) -> None:
+    page = webapp.build(args.out)
+    print(f"{page} ({page.stat().st_size / 1e6:.1f} MB)")
+    if not args.no_open:
+        webbrowser.open(page.resolve().as_uri())
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="pc_scraping", description="Find the laptops with the best specs for their price.")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -121,6 +129,11 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("app", help="open the Streamlit dashboard")
     p.set_defaults(func=_app)
+
+    p = sub.add_parser("web", help="build the web app (one HTML file, no server) and open it")
+    p.add_argument("--out", help="output folder (default: site/)")
+    p.add_argument("--no-open", action="store_true", help="only write the files")
+    p.set_defaults(func=_web)
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(message)s")

@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Bons plans portables</title>
+<meta name="claude:search" content="Comparateur d'ordinateurs portables en français. On règle son budget sur une échelle de prix, on choisit un usage (jeu, bureautique, photo et vidéo, autonomie), et la page classe les modèles selon leur note par rapport à leur prix. Nuage de points gris, noir et orange, liste filtrable, fiche avec historique des prix et lien vers l'offre. Laptop deals finder.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1f2124);--ink:light-dark(#0c0d0e,#f0f1f2);--soft:light-dark(#565b61,#a3a8ae);--line:light-dark(#cdd0d4,#363a3f);--far:light-dark(#b9bdc3,#43484e);--hot:#ff4f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+header,main,footer{max-width:1280px;margin:auto;padding-inline:max(16px,3vw)}
+header{padding-block:28px 12px;display:flex;flex-wrap:wrap;gap:4px 32px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(32px,4.5vw,46px);line-height:1.05;font-weight:500;letter-spacing:-.03em;margin:0}
+h2{font-size:22px;line-height:1.2;font-weight:500;margin:0;letter-spacing:-.01em}
+p{margin:0}.soft{color:var(--soft)}small,.small{font-size:14px}
+button,select,input{font:inherit;color:inherit}
+button,select,input[type=search]{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 14px}
+button{cursor:pointer}button:hover,select:hover{border-color:var(--soft)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.uses{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px 20px}
+.uses button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.read{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px}
+.read output{font-size:clamp(40px,7vw,68px);line-height:1;font-weight:500;letter-spacing:-.04em}
+.plot{position:relative;margin-top:10px}
+canvas{display:block;width:100%;height:clamp(260px,40vh,400px);cursor:pointer;touch-action:pan-y}
+#budget{appearance:none;display:block;width:100%;height:44px;margin:-8px 0 0;padding:0;background:none;cursor:ew-resize}
+#budget::-webkit-slider-runnable-track{height:2px;background:var(--ink)}
+#budget::-moz-range-track{height:2px;background:var(--ink)}
+#budget::-webkit-slider-thumb{appearance:none;width:24px;height:32px;margin-top:-6px;background:var(--hot);clip-path:polygon(50% 0,100% 35%,100% 100%,0 100%,0 35%);border:0}
+#budget::-moz-range-thumb{width:24px;height:32px;background:var(--hot);clip-path:polygon(50% 0,100% 35%,100% 100%,0 100%,0 35%);border:0;border-radius:0}
+.ticks{position:relative;height:22px;font-size:13px;color:var(--soft)}.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:6px;padding:8px 10px;font-size:14px;line-height:1.35;width:max-content;max-width:min(260px,70vw);z-index:2}
+.key{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;color:var(--soft);margin-top:4px}
+.key i{display:inline-block;width:10px;height:10px;border-radius:9px;margin-right:7px;background:var(--c)}.key i.l{height:2px;width:18px;border-radius:0;vertical-align:middle}
+.filters{display:grid;grid-template-columns:2fr repeat(4,1fr);gap:8px;margin-top:28px}
+.filters>*{width:100%}.filters select{padding-inline:10px}
+.checks{display:flex;flex-wrap:wrap;gap:0 24px;align-items:center;margin-block:6px 0}
+label.c{display:flex;align-items:center;gap:9px;min-height:44px;cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--hot);margin:0}
+details.w{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:6px}
+summary{min-height:48px;display:flex;align-items:center;cursor:pointer;gap:10px}summary::before{content:"+";font-size:22px;width:16px}details[open]>summary::before{content:"–"}
+.weights{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:4px 32px;padding-bottom:18px}
+.weights label{display:grid;grid-template-columns:1fr auto;font-size:15px}.weights input{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--ink)}
+.head{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;margin-block:26px 12px}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.row{display:grid;grid-template-columns:34px minmax(0,1fr) 150px 116px;gap:4px 18px;align-items:center;width:100%;text-align:left;background:var(--card);border:0;border-radius:0;padding:14px 18px}
+li:first-child .row{border-radius:10px 10px 0 0}li:last-child .row{border-radius:0 0 10px 10px}
+.row:hover b{text-decoration:underline;text-underline-offset:3px}
+.rank{font-size:15px;color:var(--soft)}.top .rank{width:28px;height:28px;border-radius:50%;background:var(--hot);color:#0c0d0e;display:grid;place-items:center;font-weight:600}
+.row b{font-weight:500;font-size:17px;line-height:1.3;display:block;overflow-wrap:anywhere}
+.row .spec{font-size:14px;color:var(--soft);display:block}
+.price{text-align:right;font-size:22px;font-weight:500;letter-spacing:-.02em;line-height:1.15}.price s,.price small{display:block;font-size:14px;font-weight:400;color:var(--soft);letter-spacing:0}
+.note{font-size:14px;line-height:1.35}.note strong{font-weight:600;font-size:16px}
+.bar{display:block;height:6px;background:var(--line);border-radius:3px;margin-top:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ink)}
+.tag{display:inline-block;background:var(--hot);color:#0c0d0e;font-size:13px;font-weight:500;border-radius:4px;padding:0 6px;margin-right:6px}
+.more{display:block;margin:16px auto}
+.empty{background:var(--card);border-radius:10px;padding:32px 20px;text-align:center}
+.empty button{margin-top:14px;background:var(--bg)}
+footer{padding-block:36px 48px;font-size:14px;color:var(--soft)}footer p{max-width:75ch;margin-bottom:8px}
+dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(720px,100vw);max-width:none;max-height:100dvh;height:100dvh;margin:0 0 0 auto;overflow-y:auto}
+dialog::backdrop{background:#0008}
+.sheet{padding:18px clamp(16px,4vw,32px) 40px;display:grid;gap:24px}
+.sheet .bar2{display:flex;justify-content:flex-end;margin-bottom:-14px}
+.sheet h2{font-size:28px;overflow-wrap:anywhere}
+.sheet h3{font-size:17px;font-weight:600;margin:0 0 8px}
+.sheet img{max-width:200px;max-height:150px;object-fit:contain;background:#fff;border-radius:8px;padding:6px}
+.buy{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}.buy .p{font-size:40px;font-weight:500;letter-spacing:-.03em;line-height:1}
+.go{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:8px;background:var(--hot);color:#0c0d0e;font-weight:600;text-decoration:none}.go:hover{text-decoration:underline}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 20px;margin:0}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+.subs{display:grid;gap:9px}.subs div{display:grid;grid-template-columns:150px 1fr 30px;gap:12px;align-items:center;font-size:15px}.subs .bar{margin:0;height:10px;border-radius:0 4px 4px 0}.subs span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;height:190px;overflow:visible}svg text{font-size:13px;fill:var(--soft)}
+@media(max-width:820px){.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}}
+@media(max-width:640px){.row{grid-template-columns:28px minmax(0,1fr) auto;padding:14px 12px;gap:6px 10px;align-items:start}.note{grid-column:2/-1;grid-row:2}.price{font-size:19px}.subs div{grid-template-columns:120px 1fr 28px}.head select{width:100%}}
+</style>
+</head>
+<body>
+<header><h1>Bons plans portables</h1><p id="fresh" class="soft">Chargement des portables…</p></header>
+<main id="app" hidden>
+  <div class="uses" id="uses" role="group" aria-label="Votre usage"></div>
+  <div class="read"><span>Budget</span><output id="amount" for="budget"></output><span id="count" class="soft" aria-live="polite"></span></div>
+  <div class="plot"><canvas id="plot" role="img" aria-label="Note de chaque portable selon son prix. La liste plus bas donne les mêmes informations."></canvas><div id="tip" hidden></div></div>
+  <input type="range" id="budget" min="0" max="1000" aria-label="Budget maximum">
+  <div class="ticks" id="ticks" aria-hidden="true"></div>
+  <div class="key"><span><i style="--c:var(--ink)"></i>dans votre sélection</span><span><i style="--c:var(--far)"></i>les autres</span><span><i style="--c:var(--hot)"></i>les trois premiers de la liste</span><span><i class="l" style="--c:var(--soft)"></i>note habituelle à ce prix</span></div>
+
+  <div class="filters">
+    <input type="search" id="q" placeholder="Modèle, processeur, carte graphique" aria-label="Rechercher">
+    <select id="brand" aria-label="Marque"></select>
+    <select id="ram" aria-label="Mémoire vive"><option value="0">Mémoire</option><option value="8">8 Go ou plus</option><option value="16">16 Go ou plus</option><option value="32">32 Go ou plus</option></select>
+    <select id="size" aria-label="Taille d'écran"><option value="">Écran</option><option value="0-13.9">Moins de 14"</option><option value="14-14.9">14"</option><option value="15-16.9">15 à 16"</option><option value="17-30">17" ou plus</option></select>
+    <select id="disk" aria-label="Stockage"><option value="0">Stockage</option><option value="500">500 Go ou plus</option><option value="1000">1 To ou plus</option></select>
+  </div>
+  <div class="checks">
+    <label class="c"><input type="checkbox" id="drop">Prix en baisse seulement</label>
+    <label class="c"><input type="checkbox" id="sure">Processeur et carte graphique mesurés</label>
+    <label class="c"><input type="checkbox" id="odd">Inclure les prix suspects</label>
+  </div>
+  <details class="w" id="wbox"><summary>Ajuster ce qui compte dans la note</summary><div class="weights" id="weights"></div></details>
+
+  <div class="head"><h2 id="title"></h2><select id="sort" aria-label="Trier par"><option value="value">Meilleur rapport note-prix</option><option value="score">Meilleure note</option><option value="price">Prix le plus bas</option><option value="drop">Plus forte baisse</option></select></div>
+  <ol id="list"></ol>
+  <div class="empty" id="empty" hidden><p>Aucun portable ne correspond à ces filtres.</p><button id="reset">Effacer les filtres</button></div>
+  <button class="more" id="more">Afficher 30 portables de plus</button>
+</main>
+<footer id="foot" hidden>
+  <p>La note sur 100 combine des mesures PassMark et Notebookcheck avec la mémoire, le stockage et l'écran. L'écart compare cette note à celle des portables vendus au même prix.</p>
+  <p>Un prix est suspect quand il est inférieur à 30 % du prix médian des portables de puissance proche. Les prix viennent de comparez-malin.fr et ledenicheur.fr et peuvent avoir changé depuis le relevé.</p>
+</footer>
+<dialog id="dlg" aria-labelledby="dname"><div class="sheet" id="sheet"></div></dialog>
+
+<script id="data" type="application/json"></script>
+<script src="logic.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const link = (u) => /^https?:\/\//i.test(u || "") ? esc(u) : "";
+const eur = (n) => Math.round(n).toLocaleString("fr-FR") + " €";
+const day = (s, o = { day: "numeric", month: "long", year: "numeric" }) => new Date(s + "T12:00").toLocaleDateString("fr-FR", o);
+const pts = (v) => { const n = Math.round(v * 100); return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n); };
+const days = (a, b) => (new Date(b) - new Date(a)) / 864e5;
+const LABELS = ["Carte graphique", "Processeur", "Réactivité", "Mémoire vive", "Stockage", "Définition écran", "Qualité écran", "Sobriété"];
+// Weights in Logic.KEYS order; the first one is the project's own default, read from the data.
+const USES = { jeu: ["Jeu et 3D", null], bureau: ["Bureautique", [2, 5, 8, 5, 4, 3, 4, 6]], photo: ["Photo et vidéo", [8, 10, 4, 6, 4, 6, 6, 2]], mobile: ["Autonomie", [2, 4, 5, 3, 2, 3, 3, 14]] };
+const START = { use: "jeu", weights: null, budget: 1500, q: "", brand: "", ram: "0", size: "", disk: "0", drop: false, sure: true, odd: false, sort: "value" };
+const PAGE = 30, MEM = "bons-plans-portables";
+let S = { ...START }, D, all, curve, hits = [], shown = PAGE, lo, hi, dots = [], opened = null;
+
+const save = () => { try { localStorage.setItem(MEM, JSON.stringify(S)); } catch {} };
+const priceAt = (t) => { const p = lo * (hi / lo) ** t, step = p < 500 ? 10 : p < 2000 ? 50 : 100; return t >= 1 ? hi : Math.max(lo, Math.round(p / step) * step); };
+const posOf = (p) => Math.log(p / lo) / Math.log(hi / lo);
+const EDGE = 12; // half the slider thumb, so the marker sits exactly on the price scale
+
+function filter() {
+  const words = S.q.toLowerCase().split(/\s+/).filter(Boolean), [a, b] = S.size ? S.size.split("-").map(Number) : [];
+  hits = all.filter((l) => l.price <= S.budget && (S.odd || !l.odd) && (!S.sure || l.conf >= 1) && (!S.drop || l.drop)
+    && (!S.brand || l.brand === S.brand) && (l.ram || 0) >= +S.ram && (l.disk || 0) >= +S.disk
+    && (!S.size || (l.inch >= a && l.inch <= b)) && words.every((w) => l.text.includes(w)));
+  const by = { value: (x, y) => y.value - x.value, score: (x, y) => y.score - x.score, price: (x, y) => x.price - y.price, drop: (x, y) => y.fall - x.fall || y.value - x.value };
+  hits.sort(by[S.sort]);
+}
+
+function spec(l) {
+  const disk = l.disk ? (l.disk >= 1000 ? (l.disk / (l.disk % 1024 ? 1000 : 1024)).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " To" : l.disk + " Go") : "";
+  return { ram: l.ram ? l.ram + " Go" : "", disk, screen: [l.inch && l.inch.toLocaleString("fr-FR") + '"', l.panel, l.hz && l.hz + " Hz"].filter(Boolean).join(" ") };
+}
+const chip = (s) => (s || "").replace(/\s*(\(|Version).*$/, "").replace(/\s+/g, " ");
+const dropText = (l) => days(l.drop.prev || l.drop.on, l.drop.on) > 14 ? `depuis ${day(l.drop.prev, { month: "long", year: "numeric" })}` : `le ${day(l.drop.on, { day: "numeric", month: "long" })}`;
+
+function list() {
+  $("list").innerHTML = hits.slice(0, shown).map((l, i) => {
+    const s = spec(l);
+    return `<li class="${i < 3 ? "top" : ""}"><button class="row" data-id="${l.id}"><span class="rank">${i + 1}</span>
+      <span><b>${esc(l.name)}</b><span class="spec">${esc([chip(l.cpu), chip(l.gpu), s.ram, s.disk, s.screen].filter(Boolean).join(", "))}</span>${l.drop || l.odd ? `<span class="spec">${l.drop ? `<span class="tag">−${Math.round(l.fall * 100)} %</span>${esc(dropText(l))} ` : ""}${l.odd ? '<span class="tag">Prix suspect</span>' : ""}</span>` : ""}</span>
+      <span class="note"><strong>${Math.round(l.score * 100)}</strong> sur 100, écart ${pts(l.value)}<span class="bar"><i style="width:${l.score * 100}%"></i></span></span>
+      <span class="price">${l.drop ? `<s>${eur(l.drop.high)}</s>` : ""}${eur(l.price)}<small>${esc(l.seller)}</small></span></button></li>`;
+  }).join("");
+  $("more").hidden = hits.length <= shown;
+  $("empty").hidden = hits.length > 0;
+  $("title").textContent = hits.length ? { value: "Les meilleurs pour leur prix", score: "Les mieux notés", price: "Les moins chers", drop: "Les plus fortes baisses" }[S.sort] : "Aucun résultat";
+}
+
+function draw() {
+  const c = $("plot"), w = c.clientWidth, h = c.clientHeight, r = devicePixelRatio || 1, g = c.getContext("2d");
+  if (!w) return;
+  c.width = w * r; c.height = h * r; g.scale(r, r);
+  const css = getComputedStyle(document.body), probe = document.createElement("i"); document.body.append(probe);
+  const col = (v) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
+  const ink = col("--ink"), far = col("--far"), soft = col("--soft"), line = col("--line"), hot = col("--hot"), bg = col("--bg"); probe.remove();
+  const X = (p) => EDGE + posOf(p) * (w - 2 * EDGE), Y = (s) => h - 10 - s * (h - 30);
+  g.font = `13px ${css.fontFamily}`; g.lineWidth = 1;
+  for (const t of [0, .25, .5, .75, 1]) { g.strokeStyle = line; g.beginPath(); g.moveTo(0, Y(t)); g.lineTo(w, Y(t)); g.stroke(); }
+  const on = new Set(hits), base = all.filter((l) => S.odd || !l.odd);
+  dots = base.map((l) => ({ l, x: X(l.price), y: Y(l.score), on: on.has(l) }));
+  g.fillStyle = far; for (const d of dots) if (!d.on) { g.beginPath(); g.arc(d.x, d.y, 2, 0, 7); g.fill(); }
+  g.fillStyle = ink; g.globalAlpha = .62; for (const d of dots) if (d.on) { g.beginPath(); g.arc(d.x, d.y, 3, 0, 7); g.fill(); } g.globalAlpha = 1;
+  const path = () => { g.beginPath(); for (let i = 0; i <= 80; i++) { const p = lo * (hi / lo) ** (i / 80); g.lineTo(X(p), Y(Logic.interp(p, curve.x, curve.y))); } };
+  g.strokeStyle = bg; g.lineWidth = 5; path(); g.stroke(); g.strokeStyle = soft; g.lineWidth = 2; path(); g.stroke();
+  g.strokeStyle = hot; g.beginPath(); g.moveTo(X(S.budget), 0); g.lineTo(X(S.budget), h); g.stroke();
+  g.textBaseline = "bottom";
+  for (const t of [0, .5, 1]) { const s = String(t * 100); g.lineWidth = 4; g.strokeStyle = bg; g.strokeText(s, 0, Y(t) - 2); g.fillStyle = soft; g.fillText(s, 0, Y(t) - 2); }
+  g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 13px ${css.fontFamily}`;
+  const put = [];
+  hits.slice(0, 3).forEach((l, i) => { // numbered like the list; neighbours are pushed upwards, with a stem to the point
+    const x = X(l.price), y0 = Y(l.score); let y = y0 - 16; while (put.some((q) => Math.hypot(q[0] - x, q[1] - y) < 23)) y -= 4; put.push([x, y]);
+    g.strokeStyle = hot; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y0); g.stroke();
+    dots.push({ l, x, y, on: true });
+  });
+  put.forEach(([x, y], i) => { // after every stem, so no stem crosses a number
+    g.fillStyle = bg; g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill(); g.fillStyle = hot; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); g.fillStyle = "#0c0d0e"; g.fillText(i + 1, x, y + 1);
+  });
+  let last = -99;
+  $("ticks").innerHTML = [100, 200, 300, 500, 700, 1000, 1500, 2000, 3000, 5000, 8000].filter((p) => p >= lo && p <= hi).map((p) => { const x = X(p); if (x - last < 58 || x < 24 || x > w - 24) return ""; last = x; return `<span style="left:${x}px">${eur(p)}</span>`; }).join("");
+}
+
+function near(e) {
+  const b = $("plot").getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+  let best = null, d0 = 22;
+  for (const d of dots) { const k = Math.hypot(d.x - x, d.y - y) + (d.on ? 0 : 6); if (k < d0) { d0 = k; best = d; } }
+  return best;
+}
+
+function sheet(l) {
+  opened = l.id;
+  const s = spec(l), url = link(l.url), img = link(l.img);
+  const facts = [["Processeur", l.cpu], ["Carte graphique", l.gpu], ["Mémoire vive", s.ram], ["Stockage", s.disk], ["Écran", [s.screen, l.w && `${l.w} × ${l.h}`, l.touch && "tactile"].filter(Boolean).join(", ")], ["Système", l.os], ["Vu sur", l.sites.replace("comparez-malin", "comparez-malin.fr").replace("ledenicheur", "ledenicheur.fr")]];
+  $("sheet").innerHTML = `<div class="bar2"><button id="close">Fermer</button></div>
+    <div><h2 id="dname">${esc(l.name)}</h2><p class="soft">Note ${Math.round(l.score * 100)} sur 100, soit ${pts(l.value)} par rapport aux portables du même prix</p></div>
+    ${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : ""}
+    <div class="buy"><span class="p">${eur(l.price)}</span>${url ? `<a class="go" href="${url}" target="_blank" rel="noopener noreferrer">Voir l'offre</a>` : ""}<span class="soft">${esc(l.seller)}, relevé le ${day(D.scrapes[l.site].at(-1))}</span></div>
+    ${l.odd ? "<p>Ce prix est très inférieur à celui des portables comparables. Vérifiez l'annonce avant d'acheter.</p>" : ""}
+    <div><h3>Prix relevés</h3>${l.history ? '<svg id="hist" role="img"></svg>' : `<p class="soft">Un seul prix connu pour l'instant : ${eur(l.price)}.</p>`}</div>
+    <div><h3>Détail de la note</h3><div class="subs">${l.notes.map((n, i) => `<div><span>${LABELS[i]}</span><span class="bar"><i style="width:${n * 100}%"></i></span><span>${Math.round(n * 100)}</span></div>`).join("")}</div>${l.conf < 1 ? '<p class="soft small" style="margin-top:10px">Le processeur ou la carte graphique n\'a pas de mesure connue : la note est en partie estimée.</p>' : ""}</div>
+    <div><h3>Caractéristiques</h3><dl>${facts.filter((f) => f[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>`;
+  $("sheet").querySelector("img")?.addEventListener("error", (e) => e.target.remove());
+  $("close").onclick = () => $("dlg").close();
+  if (!$("dlg").open) $("dlg").showModal();
+  $("dlg").scrollTop = 0;
+  if (l.history) hist(l);
+}
+
+function hist(l) {
+  const v = $("hist"), w = v.clientWidth, H = l.history, seen = D.scrapes[l.site], end = seen.at(-1);
+  const t0 = +new Date(H[0][0]), t1 = Math.max(+new Date(end), t0 + 864e5), ps = H.map((p) => p[1]), a = Math.min(...ps), b = Math.max(...ps);
+  const X = (d) => 4 + (new Date(d) - t0) / (t1 - t0) * (w - 8), Y = (p) => 140 - (p - a) / (b - a || 1) * 105;
+  let solid = "", gap = "";
+  H.forEach(([d, p], i) => {
+    const next = H[i + 1], until = next ? seen.filter((s) => s < next[0] && s >= d).at(-1) || d : end;
+    // Flat while the site was being scraped; dashed where nobody looked for over two weeks.
+    let from = d;
+    for (const s of seen.filter((s) => s > d && s <= until)) { if (days(from, s) > 14) gap += `M${X(from)} ${Y(p)}H${X(s)}`; else solid += `M${X(from)} ${Y(p)}H${X(s)}`; from = s; }
+    if (next) { if (days(from, next[0]) > 14) gap += `M${X(from)} ${Y(p)}L${X(next[0])} ${Y(next[1])}`; else solid += `M${X(from)} ${Y(p)}H${X(next[0])}V${Y(next[1])}`; }
+  });
+  const m = { month: "short", year: "numeric" }, hiI = ps.indexOf(b), hx = X(H[hiI][0]), last = ps.at(-1);
+  v.setAttribute("aria-label", H.map(([d, p]) => `${day(d)} : ${eur(p)}`).join(", "));
+  v.innerHTML = `<path d="M0 150H${w}" stroke="var(--line)"/><path d="${gap}" fill="none" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="5 5"/><path d="${solid}" fill="none" stroke="var(--ink)" stroke-width="2"/>
+    ${H.map(([d, p]) => `<circle cx="${X(d)}" cy="${Y(p)}" r="4" fill="var(--ink)" stroke="var(--card)" stroke-width="2"><title>${day(d)} : ${eur(p)}</title></circle>`).join("")}<circle cx="${w - 4}" cy="${Y(last)}" r="6" fill="var(--hot)" stroke="var(--card)" stroke-width="2"/>
+    <text x="${Math.min(Math.max(hx, 0), w - 60)}" y="${Y(b) - 12}">${eur(b)}</text>${last === b ? "" : `<text x="${w}" y="${Y(last) - 14}" text-anchor="end">${eur(last)}</text>`}
+    <text x="0" y="170">${day(H[0][0], m)}</text><text x="${w}" y="170" text-anchor="end">${day(end, m)}</text>${gap ? `<text x="${w / 2}" y="188" text-anchor="middle">pointillés : période sans relevé</text>` : ""}`;
+}
+
+function controls() {
+  $("uses").innerHTML = Object.entries(USES).map(([k, [n]]) => `<button data-use="${k}" aria-pressed="${S.use === k}">${n}</button>`).join("") + (S.use === "perso" ? '<button aria-pressed="true">Vos réglages</button>' : "");
+  $("weights").innerHTML = LABELS.map((n, i) => `<label for="w${i}"><span>${n}</span><output>${S.weights[i]}</output><input type="range" id="w${i}" min="0" max="20" value="${S.weights[i]}"></label>`).join("");
+  for (const k of ["q", "brand", "ram", "size", "disk", "sort"]) $(k).value = S[k];
+  for (const k of ["drop", "sure", "odd"]) $(k).checked = S[k];
+  $("budget").value = posOf(S.budget) * 1000;
+}
+function refresh() {
+  filter(); list(); draw(); save();
+  $("amount").textContent = eur(S.budget); $("budget").setAttribute("aria-valuetext", eur(S.budget));
+  $("count").textContent = `${hits.length.toLocaleString("fr-FR")} portable${hits.length > 1 ? "s" : ""} sur ${all.length.toLocaleString("fr-FR")}`;
+}
+const rerate = () => { curve = Logic.rate(all, S.weights); refresh(); };
+let queued = 0;
+const soon = (f) => { cancelAnimationFrame(queued); queued = requestAnimationFrame(f); };
+
+function start(data, kept) {
+  D = data; all = D.laptops;
+  USES.jeu[1] = Logic.KEYS.map((k) => D.weights[k]);
+  const brandOf = (n) => (n || "").split(/\s+/)[0].toUpperCase(), n = {};
+  for (const l of all) { l.brand = brandOf(l.name); n[l.brand] = (n[l.brand] || 0) + 1; l.fall = l.drop ? 1 - l.price / l.drop.high : 0; l.text = [l.name, l.cpu, l.gpu, l.seller].join(" ").toLowerCase(); }
+  const nice = {}; for (const l of all) (nice[l.brand] ??= l.name.split(/\s+/)[0]);
+  $("brand").innerHTML = '<option value="">Marque</option>' + Object.keys(n).filter((b) => n[b] >= 5).sort().map((b) => `<option value="${esc(b)}">${esc(nice[b])} (${n[b]})</option>`).join("");
+  lo = Math.floor(Math.min(...all.map((l) => l.price))); hi = Math.ceil(Math.max(...all.map((l) => l.price)));
+  let old = kept; if (!old) try { old = JSON.parse(localStorage.getItem(MEM)); } catch {}
+  for (const k in START) if (old && typeof old[k] === typeof START[k] && old[k] !== null) S[k] = old[k];
+  if (!USES[S.use] && S.use !== "perso") S.use = "jeu";
+  if (S.brand && !(n[S.brand] >= 5)) S.brand = "";
+  S.weights = S.use !== "perso" ? [...USES[S.use][1]] : LABELS.map((_, i) => Math.min(20, Math.max(0, +old?.weights?.[i] || 0)));
+  S.budget = Math.min(hi, Math.max(lo, S.budget));
+  $("fresh").textContent = `${all.length.toLocaleString("fr-FR")} portables, prix relevés le ${day(D.updated)}`;
+  $("app").hidden = $("foot").hidden = false;
+  controls(); rerate();
+
+  $("uses").onclick = (e) => { const k = e.target.dataset.use; if (!k) return; S.use = k; S.weights = [...USES[k][1]]; shown = PAGE; controls(); rerate(); $("uses").querySelector(`[data-use=${k}]`).focus(); };
+  $("weights").oninput = (e) => { S.weights[+e.target.id.slice(1)] = +e.target.value; e.target.previousElementSibling.textContent = e.target.value; if (S.use !== "perso") { S.use = "perso"; $("uses").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", false)); $("uses").insertAdjacentHTML("beforeend", '<button aria-pressed="true">Vos réglages</button>'); } soon(rerate); };
+  $("budget").oninput = (e) => { S.budget = priceAt(e.target.value / 1000); shown = PAGE; soon(refresh); };
+  for (const k of ["q", "brand", "ram", "size", "disk", "sort"]) $(k).oninput = (e) => { S[k] = e.target.value; shown = PAGE; soon(refresh); };
+  for (const k of ["drop", "sure", "odd"]) $(k).onchange = (e) => { S[k] = e.target.checked; shown = PAGE; refresh(); };
+  $("more").onclick = () => { const i = shown; shown += PAGE; list(); $("list").children[i]?.firstElementChild.focus(); };
+  $("reset").onclick = () => { const { use, weights } = S; S = { ...START, use, weights, budget: hi, sure: false }; shown = PAGE; controls(); refresh(); };
+  const byId = new Map(all.map((l) => [l.id, l]));
+  $("list").onclick = (e) => { const b = e.target.closest("[data-id]"); if (b) sheet(byId.get(+b.dataset.id)); };
+  $("dlg").onclick = (e) => { if (e.target === $("dlg")) $("dlg").close(); };
+  $("plot").onpointermove = (e) => {
+    const d = near(e), t = $("tip"); t.hidden = !d; if (!d) return;
+    t.innerHTML = `${esc(d.l.name)}<br>${eur(d.l.price)}, note ${Math.round(d.l.score * 100)}, écart ${pts(d.l.value)}`;
+    const w = $("plot").clientWidth; t.style.left = Math.max(0, Math.min(w - t.offsetWidth, d.x - t.offsetWidth / 2)) + "px";
+    t.style.top = (d.y > t.offsetHeight + 16 ? d.y - t.offsetHeight - 14 : d.y + 14) + "px";
+  };
+  $("plot").onpointerleave = () => { $("tip").hidden = true; };
+  $("plot").onclick = (e) => { const d = near(e); if (d) { $("tip").hidden = true; sheet(d.l); } };
+  const size = new ResizeObserver(() => { draw(); if ($("dlg").open && $("hist")) hist(byId.get(opened)); }); size.observe($("plot"));
+  const theme = new MutationObserver(draw); theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+  document.fonts?.ready.then(draw);
+  window.claude?.hot?.snapshot?.(() => S);
+}
+
+async function load(kept) {
+  try {
+    const inline = $("data").textContent.trim();
+    if (inline) return start(JSON.parse(inline), kept);
+    const res = await fetch("laptops.json");
+    if (!res.ok) throw new Error(res.status);
+    const reader = res.body.getReader(), parts = [];
+    for (let size = 0, r; !(r = await reader.read()).done;) { parts.push(r.value); size += r.value.length; $("fresh").textContent = `Chargement des portables… ${(size / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo reçus`; }
+    start(JSON.parse(await new Blob(parts).text()), kept);
+  } catch (e) {
+    console.error(e);
+    $("fresh").textContent = "Les données n'ont pas pu être chargées. Rechargez la page.";
+  }
+}
+const hot = window.claude?.hot;
+hot?.ready ? hot.ready(load) : load(hot?.data);
+}
+</script>
+</body>
+</html>
