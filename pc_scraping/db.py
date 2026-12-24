@@ -176,6 +176,15 @@ def latest_scrapes(path: Path | None = None) -> dict[str, str]:
         return dict(conn.execute("SELECT source, MAX(date) FROM scrapes GROUP BY source").fetchall())
 
 
+def scrape_dates(path: Path | None = None) -> dict[str, list[str]]:
+    """Every day each source was scraped, oldest first."""
+    out: dict[str, list[str]] = {}
+    with closing(connect(path)) as conn:
+        for source, date in conn.execute("SELECT source, date FROM scrapes ORDER BY source, date"):
+            out.setdefault(source, []).append(date)
+    return out
+
+
 def stats(path: Path | None = None) -> dict[str, int]:
     with closing(connect(path)) as conn:
         return {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("laptops", "prices", "scrapes", "benchmarks")}

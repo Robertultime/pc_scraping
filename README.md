@@ -26,6 +26,7 @@ python -m pc_scraping best --max-price 1200   # best deals in the terminal
 python -m pc_scraping drops --min-drop 15     # laptops whose price just fell by 15 % or more
 python -m pc_scraping coverage                # which CPUs/GPUs have no benchmark match
 python -m pc_scraping stats                   # database size and last scrapes
+python -m pc_scraping web                     # web app: writes site/index.html and opens it
 python -m pc_scraping app                     # dashboard (same as: streamlit run app.py)
 ```
 
@@ -50,6 +51,20 @@ The 17 old daily CSV snapshots (22 MB, ~36,000 rows) became 8,800 price rows in 
 A laptop is flagged when its current price is at least *N* % below its highest price over the last 30 days
 (the price in force at the start of the window counts), and the drop happened in the last 7 days.
 All three numbers are settings, in the CLI and in the dashboard.
+
+## Web app
+
+`python -m pc_scraping web` turns the database into one page, `site/index.html` (in French). It needs no server
+and costs nothing to run: open it with a double click, or put the file on any static host. Run it again after a
+scrape to refresh the data.
+
+* **Price scale**: every laptop by price and score. Drag the orange marker to set your budget.
+* **Uses**: gaming, office, photo/video or battery life re-rank the list, or set the eight weights yourself.
+* **Filters**: search, brand, RAM, screen size, measured chips only, price drops only.
+* **Laptop sheet**: specs, sub-scores, price history and a link to the offer.
+
+The page is `web/index.html`; `web/logic.js` repeats the maths of `scoring.py` in the browser, and a test checks
+that both give the same results (it needs Node.js, and is skipped without it).
 
 ## Dashboard
 
@@ -116,6 +131,8 @@ pc_scraping/
   scoring.py     sub-scores, final score, value, best deals
   pipeline.py    scrape → save → load → merge sites → score
   cli.py         command line
+  webapp.py      database → web app
+web/             the web app's page and scoring code
 app.py           Streamlit dashboard
 tests/           pytest suite, with real HTML from both sites as fixtures
 data/            the SQLite database (and an older pc_info.csv export)
