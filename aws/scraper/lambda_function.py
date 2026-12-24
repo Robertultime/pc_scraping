@@ -5,6 +5,7 @@ import numpy as np
 import datetime
 import os
 import re
+import tempfile
 import logging
 import boto3
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -22,6 +23,11 @@ logger.setLevel(logging.INFO)
 
 BASE_URL = "https://www.comparez-malin.fr"
 PC_LIST_URL = f"{BASE_URL}/informatique/pc-portable"
+
+# The site has about 200 pages of 10 laptops. Far fewer means that the scrape is broken:
+# fail (visible in AWS) instead of saving a nearly empty file.
+MIN_PAGES = 50
+MAX_FAILED_SHARE = 0.2
 
 class ScraperUtils:
     def __init__(self):
@@ -62,17 +68,15 @@ class LaptopScraper:
         self.utils = utils
 
     def get_total_pages(self):
-        soup = self.utils.get_soup(PC_LIST_URL)
+        """Highest page number among the pagination links."""
+        soup = self.utils.get_soup(f"{PC_LIST_URL}/")
         if not soup:
-            return 1
-        try:
-            pagination = soup.find_all('a', class_='nojs', attrs={"aria-label": "Next"})
-            if pagination and len(pagination) > 1:
-                return int(pagination[1].get('rel', [1])[0])
-            return 1
-        except Exception as e:
-            logger.error(f"Error parsing pagination: {e}")
-            return 1
+            raise RuntimeError("Could not load the first listing page")
+        rels = [link["rel"][0] for link in soup.select("a.nojs[rel]") if link["rel"]]
+        n_pages = max((int(rel) for rel in rels if rel.isdigit()), default=1)
+        if n_pages < MIN_PAGES:
+            raise RuntimeError(f"Only {n_pages} pages found: the site's pagination has probably changed")
+        return n_pages
 
     def parse_laptop_div(self, div):
         try:
@@ -86,7 +90,7 @@ class LaptopScraper:
             name = title_tag.text.strip() if title_tag else "Unknown"
             pc_url = BASE_URL + title_tag['href'] if title_tag else ""
 
-            raw_price = price_tag.text.replace(' ', '').replace('€', '').replace(',', '.')
+            raw_price = price_tag.text.replace(' ', '').replace('\xa0', '').replace('€', '').replace(',', '.')
             price = float(raw_price)
 
             img_url = img_tag['src'] if img_tag else ""
@@ -118,15 +122,18 @@ class LaptopScraper:
             return None
 
     def scrape_page(self, page_num):
-        url = f"{PC_LIST_URL}/?page={page_num}"
+        """Laptops of one page, or None if the page could not be loaded."""
+        # "/?page=N" still answers, but with another list (more pages, fewer laptops for sale).
+        url = f"{PC_LIST_URL}/{page_num}/" if page_num > 1 else f"{PC_LIST_URL}/"
         soup = self.utils.get_soup(url)
+        if not soup:
+            return None
         results = []
-        if soup:
-            divs = soup.find_all('div', class_=re.compile(r'col-.*m-b-10'))
-            for div in divs:
-                data = self.parse_laptop_div(div)
-                if data:
-                    results.append(data)
+        divs = soup.find_all('div', class_=re.compile(r'col-.*m-b-10'))
+        for div in divs:
+            data = self.parse_laptop_div(div)
+            if data:
+                results.append(data)
         return results
 
     def run(self):
@@ -134,6 +141,7 @@ class LaptopScraper:
         logger.info(f"Found {n_pages} pages to scrape.")
 
         all_laptops = []
+        failed = 0
 
         with ThreadPoolExecutor(max_workers=10) as executor:
             future_to_page = {executor.submit(self.scrape_page, i): i for i in range(1, n_pages + 1)}
@@ -141,9 +149,20 @@ class LaptopScraper:
             for i, future in enumerate(as_completed(future_to_page)):
                 if i % 10 == 0:
                     logger.info(f"Progress: {i}/{n_pages} pages processed.")
-                all_laptops.extend(future.result())
+                laptops = future.result()
+                if laptops is None:
+                    failed += 1
+                else:
+                    all_laptops.extend(laptops)
 
-        df = pd.DataFrame(all_laptops)
+        if failed > n_pages * MAX_FAILED_SHARE:
+            raise RuntimeError(f"{failed} of {n_pages} pages could not be loaded")
+        if not all_laptops:
+            raise RuntimeError("No laptop found on any page")
+
+        # An offer can show up twice when the list moves during the scrape.
+        df = pd.DataFrame(all_laptops).drop_duplicates(subset=["PC_url", "Price"]).reset_index(drop=True)
+        logger.info(f"Scraped {len(df)} laptops, {failed} pages failed.")
         return df
 
 class BenchmarkScraper:
@@ -232,23 +251,22 @@ class DataProcessor:
 
 # --- AWS HELPER FUNCTIONS ---
 
+# To keep the bucket small, only the newest full table is stored as plain CSV, under a name
+# that is overwritten every day. scraping_analysis reads the last name in alphabetical order,
+# and "latest" sorts after every date. The daily history is compressed (about 9 times smaller)
+# and in its own folder, so that scraping_analysis never lists it.
+
 def upload_to_s3(local_path, filename, folder):
-    """Uploads a file to S3 and logs the result."""
+    """Uploads a file to S3. An error stops the run, so that it shows in AWS."""
     s3 = boto3.client('s3')
     key = f"{folder}/{filename}"
-    try:
-        s3.upload_file(local_path, BUCKET_NAME, key)
-        logger.info(f"Successfully uploaded to S3: {BUCKET_NAME}/{key}")
-    except Exception as e:
-        logger.error(f"Failed to upload to S3: {e}")
+    s3.upload_file(local_path, BUCKET_NAME, key)
+    logger.info(f"Successfully uploaded to S3: {BUCKET_NAME}/{key}")
 
-def save_and_upload(df, filename, subfolder="pc_data"):
-    """Saves to /tmp and uploads to S3."""
-    # 1. Save to /tmp (Lambda's only writable folder)
-    tmp_path = f"/tmp/{filename}"
+def save_and_upload(df, filename, subfolder):
+    """Saves to /tmp (Lambda's only writable folder) and uploads to S3. A name in .gz is compressed."""
+    tmp_path = os.path.join(tempfile.gettempdir(), filename)
     df.to_csv(tmp_path, index=False)
-
-    # 2. Upload to S3
     upload_to_s3(tmp_path, filename, subfolder)
 
 # --- MAIN LAMBDA HANDLER ---
@@ -268,27 +286,19 @@ def lambda_handler(event, context):
     laptop_scraper = LaptopScraper(utils)
     df_laptops = laptop_scraper.run()
 
-    if not df_laptops.empty:
-        df_laptops = DataProcessor.process_laptops(df_laptops)
-        name = f"laptops_{datetime.date.today()}.csv"
-        save_and_upload(df_laptops, name, "laptops")
-    else:
-        logger.warning("No laptop data scraped.")
+    df_laptops = DataProcessor.process_laptops(df_laptops)
+    save_and_upload(df_laptops, "laptops_latest.csv", "laptops")
+    save_and_upload(df_laptops, f"laptops_{datetime.date.today()}.csv.gz", "history")
 
     # 2. Scrape Benchmarks
     bench_scraper = BenchmarkScraper(utils)
 
-    # CPU
-    df_cpu = bench_scraper.get_benchmark('cpu')
-    if not df_cpu.empty:
-        name = f"cpu_bench_{datetime.date.today()}.csv"
-        save_and_upload(df_cpu, name, "benchmarks")
-
-    # GPU
-    df_gpu = bench_scraper.get_benchmark('gpu')
-    if not df_gpu.empty:
-        name = f"gpu_bench_{datetime.date.today()}.csv"
-        save_and_upload(df_gpu, name, "benchmarks")
+    for type_ in ('cpu', 'gpu'):
+        df_bench = bench_scraper.get_benchmark(type_)
+        if df_bench.empty:
+            logger.warning(f"No {type_} benchmark received, the last saved one stays in use.")
+        else:
+            save_and_upload(df_bench, f"{type_}_bench_latest.csv", "benchmarks")
 
     logger.info("Job Complete.")
     return {
