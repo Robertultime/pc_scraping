@@ -3,9 +3,12 @@ from bs4 import BeautifulSoup
 import pandas as pd
 import numpy as np
 import datetime
+import io
+import json
 import os
 import re
 import tempfile
+import time
 import logging
 import boto3
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -269,6 +272,142 @@ def save_and_upload(df, filename, subfolder):
     df.to_csv(tmp_path, index=False)
     upload_to_s3(tmp_path, filename, subfolder)
 
+# --- DISCORD ALERTS ---
+
+# A laptop is a "really good deal" when its price is either
+#  - at least ALERT_MIN_DISCOUNT % below the median of the laptops listed today with the same
+#    CPU, GPU and RAM, or
+#  - at least ALERT_MIN_DROP % below its own median price of the last 30 days, without being
+#    dearer than those similar laptops.
+# These are environment variables of the function, so they can be changed without touching the code.
+STATE_KEY = "alerts/sent.json"
+HISTORY_DAYS = 30
+MIN_HISTORY_DAYS = 3      # days of known prices needed before speaking of a drop
+MIN_PEERS = 5             # similar laptops needed before comparing with them
+MIN_PRICE = 50            # below: an accessory, not a laptop
+ERROR_RATIO = 0.3         # below 30 % of the usual price: most likely a listing error
+MAX_ALERTS = 5            # laptops detailed in one message (Discord accepts 10)
+REPEAT_DROP = 0.05        # a laptop already announced comes back only if 5 % cheaper
+
+
+def env_number(name, default):
+    return float(os.environ.get(name) or default)
+
+
+def past_prices(s3, today):
+    """Prices of the previous days, from the compressed history (one row per laptop and day)."""
+    days = []
+    for n in range(1, HISTORY_DAYS + 1):
+        key = f"history/laptops_{today - datetime.timedelta(days=n)}.csv.gz"
+        try:
+            body = s3.get_object(Bucket=BUCKET_NAME, Key=key)["Body"].read()
+        except s3.exceptions.ClientError:
+            continue  # no file for that day
+        day = pd.read_csv(io.BytesIO(body), compression="gzip", usecols=["PC_url", "Price"])
+        days.append(day.groupby("PC_url", as_index=False)["Price"].min())
+    return pd.concat(days) if days else pd.DataFrame({"PC_url": [], "Price": []})
+
+
+def find_deals(df, past):
+    """The really good deals of the day, best first."""
+    df = df[(df["Price"] >= MIN_PRICE) & df["PC_url"].fillna("").ne("")]
+    df = df.sort_values("Price").drop_duplicates("PC_url").copy()
+
+    gpu = df["GPU"].str.replace(r"\s*Version.*|\s+-\s.*", "", regex=True).str.lower().str.strip()
+    peers = df.groupby([df["CPU_clean"].str.lower(), gpu, df["RAM_Go"]])["Price"]
+    enough = peers.transform("size") >= MIN_PEERS
+    df["Peer_price"] = peers.transform("median").where(enough)
+
+    own = past.groupby("PC_url")["Price"].agg(["median", "size"])
+    own = own.loc[own["size"] >= MIN_HISTORY_DAYS, "median"]
+    df["Usual_price"] = df["PC_url"].map(own).astype(float)
+
+    df["Discount"] = 1 - df["Price"] / df["Peer_price"]
+    df["Drop"] = 1 - df["Price"] / df["Usual_price"]
+    cheap = df["Discount"] >= env_number("ALERT_MIN_DISCOUNT", 40) / 100
+    dropped = (df["Drop"] >= env_number("ALERT_MIN_DROP", 30) / 100) & ~(df["Discount"] < 0)
+    error = df[["Discount", "Drop"]].max(axis=1) > 1 - ERROR_RATIO
+    wanted = df["Price"] <= env_number("ALERT_MAX_PRICE", float("inf"))
+    min_ram = env_number("ALERT_MIN_RAM", 0)
+    if min_ram:
+        wanted &= df["RAM_Go"] >= min_ram
+
+    deals = df[(cheap | dropped) & ~error & wanted].copy()
+    deals["Best"] = deals[["Discount", "Drop"]].max(axis=1)
+    return deals.sort_values("Best", ascending=False)
+
+
+def euros(price):
+    return f"{price:,.0f} €".replace(",", " ")
+
+
+def deal_embed(deal):
+    lines = [f"**{euros(deal['Price'])}** chez {deal['Seller']}"]
+    if deal["Discount"] > 0:
+        lines.append(f"{deal['Discount']:.0%} sous les portables similaires ({euros(deal['Peer_price'])})")
+    if deal["Drop"] > 0:
+        lines.append(f"{deal['Drop']:.0%} sous son prix habituel ({euros(deal['Usual_price'])})")
+    lines.append(" · ".join(str(deal[c]) for c in ("CPU_clean", "GPU", "RAM", "Memory", "Screen") if pd.notna(deal[c])))
+    embed = {"title": str(deal["Name"])[:256], "url": deal["PC_url"], "description": "\n".join(lines)[:2000]}
+    if str(deal["Img_url"]).startswith("https://"):
+        embed["thumbnail"] = {"url": deal["Img_url"]}
+    return embed
+
+
+def post_to_discord(content, embeds=()):
+    """Sends one message. The webhook address is a secret: it must never reach the logs."""
+    message = {"content": content, "embeds": list(embeds), "allowed_mentions": {"parse": []}}
+    for attempt in range(3):
+        try:
+            response = requests.post(os.environ["DISCORD_WEBHOOK_URL"].strip(), params={"wait": "true"},
+                                     json=message, timeout=10)
+        except requests.RequestException as e:
+            raise RuntimeError(f"Discord could not be reached ({type(e).__name__})") from None
+        if response.ok:
+            return
+        if response.status_code != 429 and response.status_code < 500:
+            break
+        if attempt < 2:
+            try:
+                wait = float(response.headers.get("Retry-After", 2))
+            except ValueError:
+                wait = 2
+            time.sleep(min(wait, 10))
+    raise RuntimeError(f"Discord refused the message (HTTP {response.status_code})")
+
+
+def send_alerts(df):
+    """Announces the deals that were not announced yet, in a single message."""
+    s3 = boto3.client("s3")
+    today = datetime.date.today()
+    try:
+        sent = json.loads(s3.get_object(Bucket=BUCKET_NAME, Key=STATE_KEY)["Body"].read())
+    except s3.exceptions.NoSuchKey:
+        sent = {}  # first run
+
+    deals = find_deals(df, past_prices(s3, today))
+    is_new = [url not in sent or price <= sent[url]["price"] * (1 - REPEAT_DROP)
+              for url, price in zip(deals["PC_url"], deals["Price"])]
+    new = deals[is_new]
+    logger.info(f"{len(deals)} really good deals, {len(new)} of them new.")
+
+    if len(new):
+        content = "🔥 **1 très bonne affaire**" if len(new) == 1 else f"🔥 **{len(new)} très bonnes affaires**"
+        if len(new) > MAX_ALERTS:
+            content += f", dont voici les {MAX_ALERTS} meilleures"
+        post_to_discord(content, [deal_embed(deal) for _, deal in new.head(MAX_ALERTS).iterrows()])
+
+    # Saved only after Discord accepted the message: otherwise it is tried again the next day.
+    # A laptop is forgotten 30 days after it was last a deal.
+    limit = str(today - datetime.timedelta(days=HISTORY_DAYS))
+    sent = {url: deal for url, deal in sent.items() if deal["seen"] >= limit}
+    for url, price in zip(deals["PC_url"], deals["Price"]):
+        known = sent.get(url, {}).get("price", price)
+        # Keep the announced price, so that a slow fall is announced once it adds up to 5 %.
+        price = price if price <= known * (1 - REPEAT_DROP) else known
+        sent[url] = {"price": price, "seen": str(today)}
+    s3.put_object(Bucket=BUCKET_NAME, Key=STATE_KEY, Body=json.dumps(sent).encode())
+
 # --- MAIN LAMBDA HANDLER ---
 
 def lambda_handler(event, context):
@@ -277,6 +416,11 @@ def lambda_handler(event, context):
     if root.handlers:
         for handler in root.handlers:
             handler.setFormatter(logging.Formatter('%(asctime)s - %(message)s'))
+
+    # Test event {"test_alert": true}: checks the Discord connection without scraping.
+    if (event or {}).get("test_alert"):
+        post_to_discord("✅ Les alertes bons plans sont bien branchées.")
+        return {'statusCode': 200, 'body': 'Test message sent to Discord.'}
 
     logger.info("Starting Lambda execution...")
 
@@ -299,6 +443,15 @@ def lambda_handler(event, context):
             logger.warning(f"No {type_} benchmark received, the last saved one stays in use.")
         else:
             save_and_upload(df_bench, f"{type_}_bench_latest.csv", "benchmarks")
+
+    # 3. Discord alerts. Everything is saved by now, so a problem here does not fail the run.
+    if os.environ.get("DISCORD_WEBHOOK_URL"):
+        try:
+            send_alerts(df_laptops)
+        except Exception as e:
+            logger.error(f"Discord alerts failed: {type(e).__name__}: {e}")
+    else:
+        logger.info("No DISCORD_WEBHOOK_URL, alerts are off.")
 
     logger.info("Job Complete.")
     return {
