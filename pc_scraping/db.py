@@ -21,6 +21,11 @@ import pandas as pd
 
 from . import config
 
+# A scrape that found under half of its source's best day is partial (site change, `--max-pages`).
+# Its prices are real, but a laptop missing from it may still be on sale.
+COMPLETE_SCRAPES = """SELECT source, date FROM scrapes s
+    WHERE items >= 0.5 * (SELECT MAX(items) FROM scrapes WHERE source = s.source)"""
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS laptops (
     id INTEGER PRIMARY KEY,
@@ -99,7 +104,8 @@ def save_laptops(df: pd.DataFrame, source: str, date: dt.date | str | None = Non
                 f"""INSERT INTO laptops (source, url, {', '.join(cols)}, first_seen, last_seen)
                     VALUES (?, ?, {', '.join('?' * len(cols))}, ?, ?)
                     ON CONFLICT(url) DO UPDATE SET
-                    {', '.join(f'{c} = COALESCE(excluded.{c}, {c})' for c in cols)},
+                    {', '.join(f"""{c} = CASE WHEN excluded.last_seen >= last_seen
+                        THEN COALESCE(excluded.{c}, {c}) ELSE COALESCE({c}, excluded.{c}) END""" for c in cols)},
                     first_seen = MIN(first_seen, excluded.first_seen),
                     last_seen = MAX(last_seen, excluded.last_seen)""",
                 [source, rec["PC_url"], *specs, day, day],
@@ -112,6 +118,39 @@ def save_laptops(df: pd.DataFrame, source: str, date: dt.date | str | None = Non
             written += 1
         conn.execute("INSERT OR REPLACE INTO scrapes VALUES (?, ?, ?)", (source, day, len(df)))
     return written
+
+
+def import_snapshots(snapshots, source: str, path: Path | None = None) -> dict[str, int]:
+    """Add past scrapes, given as (date, DataFrame) pairs, to a database that may
+    already hold later ones. Days already stored for this source are skipped, so
+    running it twice changes nothing."""
+    with closing(connect(path)) as conn, conn:
+        done = {d for (d,) in conn.execute("SELECT date FROM scrapes WHERE source = ?", (source,))}
+        # An unchanged price has no row. Write down the price of each laptop's last day, or
+        # an older price added below would seem to be still in force on that day.
+        conn.execute(
+            """INSERT OR IGNORE INTO prices
+               SELECT l.id, l.last_seen, p.price, p.seller FROM laptops l
+               JOIN prices p ON p.laptop_id = l.id
+                AND p.date = (SELECT MAX(date) FROM prices WHERE laptop_id = l.id)
+               WHERE l.source = ?""", (source,))
+    days = skipped = 0
+    for date, df in snapshots:
+        if str(date) in done:
+            skipped += 1
+            continue
+        save_laptops(df, source, date=date, path=path)
+        done.add(str(date))
+        days += 1
+    with closing(connect(path)) as conn, conn:
+        # Back to one row per change.
+        conn.execute(
+            """DELETE FROM prices WHERE (laptop_id, date) IN (
+                 SELECT laptop_id, date FROM (
+                   SELECT laptop_id, date, price, seller, LAG(price) OVER w AS old_price, LAG(seller) OVER w AS old_seller
+                   FROM prices WINDOW w AS (PARTITION BY laptop_id ORDER BY date))
+                 WHERE price = old_price AND seller IS old_seller)""")
+    return {"days": days, "skipped": skipped}
 
 
 def save_benchmark(kind: str, df: pd.DataFrame, date: dt.date | str | None = None, path: Path | None = None) -> None:
@@ -136,15 +175,15 @@ def load_benchmark(kind: str, path: Path | None = None) -> pd.DataFrame | None:
 
 
 def load_current(path: Path | None = None) -> pd.DataFrame:
-    """Laptops seen in the latest scrape of their source, with their current price."""
+    """Laptops seen since the latest complete scrape of their source, with their current price."""
     with closing(connect(path)) as conn:
         df = pd.read_sql_query(
             f"""SELECT l.id AS laptop_id, l.source AS "Source", l.url AS "PC_url",
                        {', '.join(f'l.{c} AS "{k}"' for k, c in SPEC_COLUMNS.items())},
                        p.price AS "Price", p.seller AS "Seller", p.date AS "Price_since", l.first_seen AS "First_seen"
                 FROM laptops l
-                JOIN (SELECT source, MAX(date) AS date FROM scrapes GROUP BY source) s
-                  ON s.source = l.source AND s.date = l.last_seen
+                JOIN (SELECT source, MAX(date) AS date FROM ({COMPLETE_SCRAPES}) GROUP BY source) s
+                  ON s.source = l.source AND l.last_seen >= s.date
                 JOIN prices p ON p.laptop_id = l.id
                  AND p.date = (SELECT MAX(date) FROM prices WHERE laptop_id = l.id)""",
             conn,
@@ -177,10 +216,10 @@ def latest_scrapes(path: Path | None = None) -> dict[str, str]:
 
 
 def scrape_dates(path: Path | None = None) -> dict[str, list[str]]:
-    """Every day each source was scraped, oldest first."""
+    """Every day each source was completely scraped, oldest first."""
     out: dict[str, list[str]] = {}
     with closing(connect(path)) as conn:
-        for source, date in conn.execute("SELECT source, date FROM scrapes ORDER BY source, date"):
+        for source, date in conn.execute(f"{COMPLETE_SCRAPES} ORDER BY source, date"):
             out.setdefault(source, []).append(date)
     return out
 

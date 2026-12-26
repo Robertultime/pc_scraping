@@ -6,10 +6,11 @@ import logging
 import subprocess
 import sys
 import webbrowser
+from pathlib import Path
 
 import pandas as pd
 
-from . import config, db, history, pipeline, scoring, webapp
+from . import config, db, history, pipeline, scoring, storage, webapp
 
 SHOW = ["Name", "Price", "Note_Finale", "Note_diff", "Confidence", "CPU", "GPU", "RAM_Go", "Offers", "PC_url"]
 
@@ -49,6 +50,12 @@ def _drops(args) -> None:
 def _import(args) -> None:
     pipeline.import_csv_history()
     print(db.stats())
+
+
+def _import_history(args) -> None:
+    result = db.import_snapshots(storage.daily_snapshots(args.path), "comparez-malin")
+    print(f"{result['days']} days added, {result['skipped']} already there")
+    _stats(args)
 
 
 def _stats(args) -> None:
@@ -119,6 +126,10 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("import-csv", help="load the old per-day CSV files into the database")
     p.set_defaults(func=_import)
+
+    p = sub.add_parser("import-history", help="add the daily files saved by the AWS scraper to the price history")
+    p.add_argument("path", type=Path, help="folder or .tar.xz archive with laptops_YYYY-MM-DD.csv(.gz) files")
+    p.set_defaults(func=_import_history)
 
     p = sub.add_parser("stats", help="database size and last scrapes")
     p.set_defaults(func=_stats)

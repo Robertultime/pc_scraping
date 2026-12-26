@@ -46,6 +46,10 @@ Everything lives in one SQLite file, `data/pc_scraping.sqlite`:
 The 17 old daily CSV snapshots (22 MB, ~36,000 rows) became 8,800 price rows in a 2.6 MB database.
 `python -m pc_scraping import-csv` re-imports CSVs in the old format if you have more of them.
 
+`python -m pc_scraping import-history aws-laptops-backup.tar.xz` adds the daily files saved by the AWS scraper
+(a folder works too). Days already stored are skipped, so it can be run again. Scrapes that found under half of
+a normal day count as partial: their prices are kept, but a laptop missing from them is not treated as withdrawn.
+
 ## Price drops
 
 A laptop is flagged when its current price is at least *N* % below its highest price over the last 30 days

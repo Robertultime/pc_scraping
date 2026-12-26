@@ -72,7 +72,7 @@ dialog::backdrop{background:#0008}
 .go{display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:8px;background:var(--hot);color:#0c0d0e;font-weight:600;text-decoration:none}.go:hover{text-decoration:underline}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 20px;margin:0}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
 .subs{display:grid;gap:9px}.subs div{display:grid;grid-template-columns:150px 1fr 30px;gap:12px;align-items:center;font-size:15px}.subs .bar{margin:0;height:10px;border-radius:0 4px 4px 0}.subs span:last-child{text-align:right;font-variant-numeric:tabular-nums}
-svg{display:block;width:100%;height:190px;overflow:visible}svg text{font-size:13px;fill:var(--soft)}
+svg{display:block;width:100%;height:190px;overflow:visible}svg text{font-size:13px;fill:var(--soft);stroke:var(--card);stroke-width:5px;paint-order:stroke}
 @media(max-width:820px){.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}}
 @media(max-width:640px){.row{grid-template-columns:28px minmax(0,1fr) auto;padding:14px 12px;gap:6px 10px;align-items:start}.note{grid-column:2/-1;grid-row:2}.price{font-size:19px}.subs div{grid-template-columns:120px 1fr 28px}.head select{width:100%}}
 </style>
@@ -224,7 +224,7 @@ function sheet(l) {
 }
 
 function hist(l) {
-  const v = $("hist"), w = v.clientWidth, H = l.history, seen = D.scrapes[l.site], end = seen.at(-1);
+  const v = $("hist"), w = v.clientWidth, H = l.history, seen = D.scrapes[l.site], end = [seen.at(-1), H.at(-1)[0]].sort().at(-1);
   const t0 = +new Date(H[0][0]), t1 = Math.max(+new Date(end), t0 + 864e5), ps = H.map((p) => p[1]), a = Math.min(...ps), b = Math.max(...ps);
   const X = (d) => 4 + (new Date(d) - t0) / (t1 - t0) * (w - 8), Y = (p) => 140 - (p - a) / (b - a || 1) * 105;
   let solid = "", gap = "";
@@ -238,7 +238,7 @@ function hist(l) {
   const m = { month: "short", year: "numeric" }, hiI = ps.indexOf(b), hx = X(H[hiI][0]), last = ps.at(-1);
   v.setAttribute("aria-label", H.map(([d, p]) => `${day(d)} : ${eur(p)}`).join(", "));
   v.innerHTML = `<path d="M0 150H${w}" stroke="var(--line)"/><path d="${gap}" fill="none" stroke="var(--soft)" stroke-width="1.5" stroke-dasharray="5 5"/><path d="${solid}" fill="none" stroke="var(--ink)" stroke-width="2"/>
-    ${H.map(([d, p]) => `<circle cx="${X(d)}" cy="${Y(p)}" r="4" fill="var(--ink)" stroke="var(--card)" stroke-width="2"><title>${day(d)} : ${eur(p)}</title></circle>`).join("")}<circle cx="${w - 4}" cy="${Y(last)}" r="6" fill="var(--hot)" stroke="var(--card)" stroke-width="2"/>
+    ${H.map(([d, p]) => `<circle cx="${X(d)}" cy="${Y(p)}" r="${H.length > 15 ? 2.5 : 4}" fill="var(--ink)" stroke="var(--card)" stroke-width="${H.length > 15 ? 0 : 2}"><title>${day(d)} : ${eur(p)}</title></circle>`).join("")}<circle cx="${w - 4}" cy="${Y(last)}" r="6" fill="var(--hot)" stroke="var(--card)" stroke-width="2"/>
     <text x="${Math.min(Math.max(hx, 0), w - 60)}" y="${Y(b) - 12}">${eur(b)}</text>${last === b ? "" : `<text x="${w}" y="${Y(last) - 14}" text-anchor="end">${eur(last)}</text>`}
     <text x="0" y="170">${day(H[0][0], m)}</text><text x="${w}" y="170" text-anchor="end">${day(end, m)}</text>${gap ? `<text x="${w / 2}" y="188" text-anchor="middle">pointillés : période sans relevé</text>` : ""}`;
 }
