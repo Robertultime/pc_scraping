@@ -14,7 +14,8 @@ Older `laptops_YYYY-MM-DD.csv` files are left as they are.
 
 ## Deploy
 
-1. Paste `scraper/lambda_function.py` into the function's Code tab and click **Deploy**.
+1. In the function's Code tab, paste `scraper/lambda_function.py`, add `scraper/cpu_scores.csv` as a new file next to it,
+   and click **Deploy**.
 2. Click **Test**. The log should say "Found about 200 pages" and "Successfully uploaded" twice.
    If it stops with `AccessDenied`, the function's role may not write to the `history/` folder.
 
@@ -26,12 +27,20 @@ To go back, paste the previous version of the file from git and deploy it. Then 
 After each scrape, the function sends one Discord message with the **new** really good deals (5 at most, best first).
 It sends nothing on a day without any. A deal is announced again only if it gets 5 % cheaper.
 
-A laptop counts as a really good deal when it is either:
-- 55 % below the median price of the laptops listed that day with the same CPU, GPU and RAM (at least 5 of them), or
-- 50 % below its own median price of the last 30 days, without being dearer than those similar laptops.
+Only laptops that meet all of these count:
+- a price from 1,200 to 2,000 €,
+- at least 32 GB of RAM,
+- one of the best CPUs: the top 25 % of the CPU scores among the laptops listed that day.
 
-The bar is high on purpose, for about one alert a month: on 17 scrapes from 19 November 2023 to 6 January 2024,
-3 laptops passed it, in 4 alerts (one fell further). That period includes Black Friday and Christmas. Lower the two percentages to get more.
+Such a laptop is a really good deal when it is either:
+- 30 % below the median price of the laptops listed that day with the same CPU, GPU and RAM (at least 5 of them), or
+- 30 % below its own median price of the last 30 days, without being dearer than those similar laptops.
+
+This should give about one alert a month, but the estimate is rough: 4 alerts on 17 scrapes from 19 November 2023 to
+6 January 2024, Black Friday and Christmas included. Only 12 of the 1,969 laptops of 20 December 2026 meet the three conditions.
+
+The CPU scores are the PassMark CPU Marks of 20 December 2026, in `scraper/cpu_scores.csv`. The function never announces
+a CPU that is missing from this file; its log lists them ("CPUs without a score"), so that they can be added.
 
 Prices below 30 % of the usual one are taken for listing errors and ignored.
 
@@ -45,10 +54,12 @@ To turn the alerts on:
 
 | Optional variable | Default | Meaning |
 |---|---|---|
-| `ALERT_MIN_DISCOUNT` | 55 | % below similar laptops |
-| `ALERT_MIN_DROP` | 50 | % below its own usual price |
-| `ALERT_MAX_PRICE` | none | ignore laptops above this price in euros |
-| `ALERT_MIN_RAM` | none | ignore laptops with less RAM, in GB |
+| `ALERT_MIN_PRICE` | 1200 | lowest price, in euros |
+| `ALERT_MAX_PRICE` | 2000 | highest price, in euros |
+| `ALERT_MIN_RAM` | 32 | least RAM, in GB |
+| `ALERT_CPU_TOP` | 25 | % of laptops, by CPU score, that can be announced |
+| `ALERT_MIN_DISCOUNT` | 30 | % below similar laptops |
+| `ALERT_MIN_DROP` | 30 | % below its own usual price |
 
 Without `DISCORD_WEBHOOK_URL`, the alerts are off. A Discord problem is logged, but never stops the scrape.
 

@@ -274,13 +274,17 @@ def save_and_upload(df, filename, subfolder):
 
 # --- DISCORD ALERTS ---
 
-# A laptop is a "really good deal" when its price is either
+# Only laptops from ALERT_MIN_PRICE to ALERT_MAX_PRICE euros, with at least ALERT_MIN_RAM GB and one of
+# the best CPUs count: the ALERT_CPU_TOP % best scores among the laptops listed today. Such a laptop is a "really good deal" when its price is either
 #  - at least ALERT_MIN_DISCOUNT % below the median of the laptops listed today with the same
 #    CPU, GPU and RAM, or
 #  - at least ALERT_MIN_DROP % below its own median price of the last 30 days, without being
 #    dearer than those similar laptops.
-# The default values (55 and 50) are meant to give about one alert a month.
+# The default values are meant to give about one alert a month.
 # These are environment variables of the function, so they can be changed without touching the code.
+# The scores (PassMark CPU Mark) come from cpu_scores.csv, next to this file. A CPU missing from it
+# is never announced; the log names it.
+CPU_SCORES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cpu_scores.csv")
 STATE_KEY = "alerts/sent.json"
 HISTORY_DAYS = 30
 MIN_HISTORY_DAYS = 3      # days of known prices needed before speaking of a drop
@@ -293,6 +297,12 @@ REPEAT_DROP = 0.05        # a laptop already announced comes back only if 5 % ch
 
 def env_number(name, default):
     return float(os.environ.get(name) or default)
+
+
+def cpu_scores():
+    """CPU Mark by CPU name, as written on the site (in lower case)."""
+    table = pd.read_csv(CPU_SCORES)
+    return dict(zip(table["cpu"].str.lower(), table["cpumark"]))
 
 
 def past_prices(s3, today):
@@ -314,8 +324,15 @@ def find_deals(df, past):
     df = df[(df["Price"] >= MIN_PRICE) & df["PC_url"].fillna("").ne("")]
     df = df.sort_values("Price").drop_duplicates("PC_url").copy()
 
+    cpu = df["CPU_clean"].str.lower()
+    df["CPU_score"] = cpu.map(cpu_scores()).astype(float)
+    unknown = sorted(df.loc[df["CPU_score"].isna(), "CPU_clean"].dropna().unique())
+    if unknown:
+        logger.warning(f"{len(unknown)} CPUs without a score, never announced: {', '.join(unknown)}")
+    top_cpu = df["CPU_score"] >= df["CPU_score"].quantile(1 - env_number("ALERT_CPU_TOP", 25) / 100)
+
     gpu = df["GPU"].str.replace(r"\s*Version.*|\s+-\s.*", "", regex=True).str.lower().str.strip()
-    peers = df.groupby([df["CPU_clean"].str.lower(), gpu, df["RAM_Go"]])["Price"]
+    peers = df.groupby([cpu, gpu, df["RAM_Go"]])["Price"]
     enough = peers.transform("size") >= MIN_PEERS
     df["Peer_price"] = peers.transform("median").where(enough)
 
@@ -325,15 +342,14 @@ def find_deals(df, past):
 
     df["Discount"] = 1 - df["Price"] / df["Peer_price"]
     df["Drop"] = 1 - df["Price"] / df["Usual_price"]
-    cheap = df["Discount"] >= env_number("ALERT_MIN_DISCOUNT", 55) / 100
-    dropped = (df["Drop"] >= env_number("ALERT_MIN_DROP", 50) / 100) & ~(df["Discount"] < 0)
+    cheap = df["Discount"] >= env_number("ALERT_MIN_DISCOUNT", 30) / 100
+    dropped = (df["Drop"] >= env_number("ALERT_MIN_DROP", 30) / 100) & ~(df["Discount"] < 0)
     error = df[["Discount", "Drop"]].max(axis=1) > 1 - ERROR_RATIO
-    wanted = df["Price"] <= env_number("ALERT_MAX_PRICE", float("inf"))
-    min_ram = env_number("ALERT_MIN_RAM", 0)
-    if min_ram:
-        wanted &= df["RAM_Go"] >= min_ram
+    # Rounded, because 1 199,99 € is meant to count as 1 200 €.
+    wanted = df["Price"].round().between(env_number("ALERT_MIN_PRICE", 1200), env_number("ALERT_MAX_PRICE", 2000))
+    wanted &= df["RAM_Go"] >= env_number("ALERT_MIN_RAM", 32)
 
-    deals = df[(cheap | dropped) & ~error & wanted].copy()
+    deals = df[top_cpu & (cheap | dropped) & ~error & wanted].copy()
     deals["Best"] = deals[["Discount", "Drop"]].max(axis=1)
     return deals.sort_values("Best", ascending=False)
 
@@ -348,6 +364,7 @@ def deal_embed(deal):
         lines.append(f"{deal['Discount']:.0%} sous les portables similaires ({euros(deal['Peer_price'])})")
     if deal["Drop"] > 0:
         lines.append(f"{deal['Drop']:.0%} sous son prix habituel ({euros(deal['Usual_price'])})")
+    lines.append(f"Score CPU : {deal['CPU_score']:,.0f} (PassMark)".replace(",", " "))
     lines.append(" · ".join(str(deal[c]) for c in ("CPU_clean", "GPU", "RAM", "Memory", "Screen") if pd.notna(deal[c])))
     embed = {"title": str(deal["Name"])[:256], "url": deal["PC_url"], "description": "\n".join(lines)[:2000]}
     if str(deal["Img_url"]).startswith("https://"):
@@ -420,6 +437,7 @@ def lambda_handler(event, context):
 
     # Test event {"test_alert": true}: checks the Discord connection without scraping.
     if (event or {}).get("test_alert"):
+        cpu_scores()  # fails here if the file was not deployed
         post_to_discord("✅ Les alertes bons plans sont bien branchées.")
         return {'statusCode': 200, 'body': 'Test message sent to Discord.'}
 

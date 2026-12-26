@@ -51,11 +51,13 @@ def scraper(s3, monkeypatch):
     spec = importlib.util.spec_from_file_location("scraper_alerts", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    for name in ("ALERT_MIN_DISCOUNT", "ALERT_MIN_DROP", "ALERT_MAX_PRICE", "ALERT_MIN_RAM"):
+    for name in ("ALERT_MIN_DISCOUNT", "ALERT_MIN_DROP", "ALERT_MIN_PRICE", "ALERT_MAX_PRICE", "ALERT_MIN_RAM", "ALERT_CPU_TOP"):
         monkeypatch.delenv(name, raising=False)
     # Lower than the real defaults, to test the rules with ordinary prices.
     monkeypatch.setenv("ALERT_MIN_DISCOUNT", "40")
     monkeypatch.setenv("ALERT_MIN_DROP", "30")
+    monkeypatch.setenv("ALERT_MIN_PRICE", "0")
+    monkeypatch.setenv("ALERT_MIN_RAM", "0")
     monkeypatch.setenv("DISCORD_WEBHOOK_URL", WEBHOOK)
     monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
     return module
@@ -130,13 +132,27 @@ def test_listing_errors_and_accessories_are_ignored(scraper, s3, discord):
     assert discord.messages == []
 
 
+def test_only_the_best_cpus(scraper, s3, discord):
+    slow = laptops({**{f"s{n}": 500 for n in range(14)}, "cheap": 250}, cpu="Intel N100")
+    unknown = laptops({**{f"u{n}": 3000 for n in range(5)}, "new chip": 1500}, cpu="Intel Core Ultra 9 999")
+    best = laptops({**USUAL, "good": 600}, cpu="Intel Core Ultra 9 285H")
+    scraper.send_alerts(pd.concat([slow, unknown, best], ignore_index=True))
+    assert titles(discord.messages[0]) == ["PC good"]
+    assert "Score CPU : 34 256" in discord.messages[0]["embeds"][0]["description"]
+
+
+def test_every_top_cpu_name_is_written_as_the_site_does(scraper):
+    # The names are looked up after the "(16 coeurs x 5.30 GHz)" part has been removed.
+    assert not any("(" in name for name in scraper.cpu_scores())
+
+
 def test_default_bar_is_high(scraper, s3, discord, monkeypatch):
     monkeypatch.delenv("ALERT_MIN_DISCOUNT")
     monkeypatch.delenv("ALERT_MIN_DROP")
     # "drop" has similar laptops at 1 000 €, so only its own fall can qualify it.
-    add_history(s3, {**USUAL, "drop": 1300, "small drop": 1100})
-    scraper.send_alerts(laptops({**USUAL, "f": 1000, "g": 1000, "exceptional": 440, "good": 600,
-                                 "drop": 640, "small drop": 660}))
+    add_history(s3, {**USUAL, "drop": 1300, "small drop": 1050})
+    scraper.send_alerts(laptops({**USUAL, "f": 1000, "g": 1000, "exceptional": 600, "good": 720,
+                                 "drop": 800, "small drop": 760}))
     assert titles(discord.messages[0]) == ["PC exceptional", "PC drop"]
 
 
@@ -147,8 +163,15 @@ def test_settings(scraper, s3, discord, monkeypatch):
     assert titles(discord.messages[0]) == ["PC good"]
 
 
+def test_default_price_range(scraper, s3, discord, monkeypatch):
+    monkeypatch.delenv("ALERT_MIN_PRICE")
+    usual = {f"n{i}": 3800 for i in range(12)}
+    scraper.send_alerts(laptops({**usual, "too cheap": 1199, "low": 1199.99, "high": 2000, "too dear": 2001}))
+    assert titles(discord.messages[0]) == ["PC low", "PC high"]
+
+
 def test_minimum_ram(scraper, s3, discord, monkeypatch):
-    monkeypatch.setenv("ALERT_MIN_RAM", "32")
+    monkeypatch.delenv("ALERT_MIN_RAM")
     small, big = laptops({**USUAL, "16 GB": 600}), laptops({**{f"b{n}": 1500 for n in range(5)}, "32 GB": 850})
     big["RAM_Go"] = 32.0
     scraper.send_alerts(pd.concat([small, big], ignore_index=True))
