@@ -27,8 +27,11 @@ After each scrape, the function sends one Discord message with the **new** reall
 It sends nothing on a day without any. A deal is announced again only if it gets 5 % cheaper.
 
 A laptop counts as a really good deal when it is either:
-- 40 % below the median price of the laptops listed that day with the same CPU, GPU and RAM (at least 5 of them), or
-- 30 % below its own median price of the last 30 days, without being dearer than those similar laptops.
+- 55 % below the median price of the laptops listed that day with the same CPU, GPU and RAM (at least 5 of them), or
+- 50 % below its own median price of the last 30 days, without being dearer than those similar laptops.
+
+The bar is high on purpose, for about one alert a month: on 17 scrapes from 19 November 2023 to 6 January 2024,
+3 laptops passed it, in 4 alerts (one fell further). That period includes Black Friday and Christmas. Lower the two percentages to get more.
 
 Prices below 30 % of the usual one are taken for listing errors and ignored.
 
@@ -42,8 +45,8 @@ To turn the alerts on:
 
 | Optional variable | Default | Meaning |
 |---|---|---|
-| `ALERT_MIN_DISCOUNT` | 40 | % below similar laptops |
-| `ALERT_MIN_DROP` | 30 | % below its own usual price |
+| `ALERT_MIN_DISCOUNT` | 55 | % below similar laptops |
+| `ALERT_MIN_DROP` | 50 | % below its own usual price |
 | `ALERT_MAX_PRICE` | none | ignore laptops above this price in euros |
 | `ALERT_MIN_RAM` | none | ignore laptops with less RAM, in GB |
 

@@ -53,6 +53,9 @@ def scraper(s3, monkeypatch):
     spec.loader.exec_module(module)
     for name in ("ALERT_MIN_DISCOUNT", "ALERT_MIN_DROP", "ALERT_MAX_PRICE", "ALERT_MIN_RAM"):
         monkeypatch.delenv(name, raising=False)
+    # Lower than the real defaults, to test the rules with ordinary prices.
+    monkeypatch.setenv("ALERT_MIN_DISCOUNT", "40")
+    monkeypatch.setenv("ALERT_MIN_DROP", "30")
     monkeypatch.setenv("DISCORD_WEBHOOK_URL", WEBHOOK)
     monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
     return module
@@ -125,6 +128,16 @@ def test_too_few_days_or_similar_laptops(scraper, s3, discord):
 def test_listing_errors_and_accessories_are_ignored(scraper, s3, discord):
     scraper.send_alerts(laptops({**USUAL, "error": 200, "sleeve": 20}))
     assert discord.messages == []
+
+
+def test_default_bar_is_high(scraper, s3, discord, monkeypatch):
+    monkeypatch.delenv("ALERT_MIN_DISCOUNT")
+    monkeypatch.delenv("ALERT_MIN_DROP")
+    # "drop" has similar laptops at 1 000 €, so only its own fall can qualify it.
+    add_history(s3, {**USUAL, "drop": 1300, "small drop": 1100})
+    scraper.send_alerts(laptops({**USUAL, "f": 1000, "g": 1000, "exceptional": 440, "good": 600,
+                                 "drop": 640, "small drop": 660}))
+    assert titles(discord.messages[0]) == ["PC exceptional", "PC drop"]
 
 
 def test_settings(scraper, s3, discord, monkeypatch):

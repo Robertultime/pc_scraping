@@ -279,6 +279,7 @@ def save_and_upload(df, filename, subfolder):
 #    CPU, GPU and RAM, or
 #  - at least ALERT_MIN_DROP % below its own median price of the last 30 days, without being
 #    dearer than those similar laptops.
+# The default values (55 and 50) are meant to give about one alert a month.
 # These are environment variables of the function, so they can be changed without touching the code.
 STATE_KEY = "alerts/sent.json"
 HISTORY_DAYS = 30
@@ -324,8 +325,8 @@ def find_deals(df, past):
 
     df["Discount"] = 1 - df["Price"] / df["Peer_price"]
     df["Drop"] = 1 - df["Price"] / df["Usual_price"]
-    cheap = df["Discount"] >= env_number("ALERT_MIN_DISCOUNT", 40) / 100
-    dropped = (df["Drop"] >= env_number("ALERT_MIN_DROP", 30) / 100) & ~(df["Discount"] < 0)
+    cheap = df["Discount"] >= env_number("ALERT_MIN_DISCOUNT", 55) / 100
+    dropped = (df["Drop"] >= env_number("ALERT_MIN_DROP", 50) / 100) & ~(df["Discount"] < 0)
     error = df[["Discount", "Drop"]].max(axis=1) > 1 - ERROR_RATIO
     wanted = df["Price"] <= env_number("ALERT_MAX_PRICE", float("inf"))
     min_ram = env_number("ALERT_MIN_RAM", 0)
