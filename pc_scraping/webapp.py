@@ -65,6 +65,7 @@ def export_data(path: Path | None = None) -> dict:
             "ram": _clean(row["RAM_Go"]), "disk": _clean(row["Mem_Go"]), "inch": _clean(row["Screen_in"]),
             "hz": _clean(row["Screen_Hz"]), "panel": _clean(row["Panel"]), "w": _clean(row["Res_w"]), "h": _clean(row["Res_h"]),
             "touch": True if row["Touch"] else None, "os": _clean(row["OS"]),
+            "wh": _clean(row["Battery_Wh"]), "life": _clean(row["Battery_h"]),
             "conf": _clean(row["Confidence"]), "odd": True if row["Suspicious_price"] else None,
             "notes": [round(float(row[k]), 3) for k in scoring.DEFAULT_WEIGHTS],
             "history": changes.get(i), "drop": drops.get(i),

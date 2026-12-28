@@ -24,7 +24,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from . import matching, specs
+from . import battery, matching, specs
 
 # Weights of each sub-score in the final score (normalised to sum to 1).
 DEFAULT_WEIGHTS = {
@@ -36,6 +36,7 @@ DEFAULT_WEIGHTS = {
     "Note_Res": 2,
     "Note_Screen": 2,
     "Note_Eff": 1,
+    "Note_Battery": 0,  # known for about half of the laptops, so it is opt-in
 }
 WEIGHT_LABELS = {
     "Note_GPU": "GPU (PassMark G3D + 3DMark Time Spy)",
@@ -46,6 +47,7 @@ WEIGHT_LABELS = {
     "Note_Res": "Screen resolution",
     "Note_Screen": "Screen quality (panel, refresh rate)",
     "Note_Eff": "CPU efficiency (PassMark CPU Mark per watt)",
+    "Note_Battery": "Battery life (estimated from the capacity)",
 }
 # Sub-scores that come from benchmarks; Confidence measures their coverage.
 CORE = ("Note_GPU", "Note_CPU")
@@ -177,6 +179,9 @@ def sub_scores(df: pd.DataFrame) -> pd.DataFrame:
     df["Note_Mem"] = sigmoid(df["Mem_Go"], 170, 2.5)
     df["Note_Res"] = resolution_score(df["Res_w"], df["Res_h"])
     df["Note_Screen"] = screen_score(df)
+    capacity = df["Battery_Wh"] if "Battery_Wh" in df else pd.Series(np.nan, index=df.index)
+    df["Battery_h"] = battery.estimated_hours(df.assign(Battery_Wh=capacity))
+    df["Note_Battery"] = (np.log(df["Battery_h"] / 3) / np.log(24 / 3)).clip(0, 1)
 
     df["Confidence"] = df[list(CORE)].notna().mean(axis=1)
     # Unmatched GPUs are almost always basic integrated graphics: impute low.

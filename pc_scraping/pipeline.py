@@ -6,7 +6,7 @@ import re
 
 import pandas as pd
 
-from . import benchmarks, config, db, laptops, ledenicheur, notebookcheck, scoring, storage
+from . import battery, benchmarks, config, db, laptops, ledenicheur, notebookcheck, scoring, storage
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +54,13 @@ def update_benchmarks() -> None:
         for kind, df in tables.items():
             db.save_benchmark(kind, df)
             log.info("Saved %d %s scores", len(df), kind)
+
+
+def update_batteries(workers: int = config.DEFAULT_WORKERS) -> None:
+    try:
+        battery.update(workers)
+    except RuntimeError as exc:
+        log.error("Batteries not updated: %s", exc)
 
 
 def import_csv_history() -> None:
@@ -110,6 +117,8 @@ def merge_sources(df: pd.DataFrame) -> pd.DataFrame:
             if col in df:
                 df.at[base, col] = df.at[cheapest, col]
         df.at[base, "Offers"] = offers
+        if "Battery_Wh" in df and pd.isna(df.at[base, "Battery_Wh"]):
+            df.at[base, "Battery_Wh"] = df.loc[ids, "Battery_Wh"].max()
         drop.update(i for i in ids if i != base)
     return df.drop(index=list(drop)).reset_index(drop=True)
 

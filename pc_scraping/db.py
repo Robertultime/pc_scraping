@@ -8,6 +8,7 @@ One file (``data/pc_scraping.sqlite``) replaces the per-day CSV snapshots:
   laptop whose price is stable for a month costs one row, not thirty.
 * ``scrapes``: which source was scraped on which day, so "currently listed"
   means "seen in the latest scrape of its source".
+* ``batteries``: battery capacity read on the laptop's own page.
 * ``benchmarks``: latest score per chip and benchmark kind.
 """
 from __future__ import annotations
@@ -44,6 +45,11 @@ CREATE TABLE IF NOT EXISTS prices (
     seller TEXT,
     PRIMARY KEY (laptop_id, date)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS batteries (
+    laptop_id INTEGER PRIMARY KEY REFERENCES laptops(id),
+    wh REAL,  -- NULL: the page was read and gives no capacity
+    checked TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS scrapes (
     source TEXT NOT NULL,
     date TEXT NOT NULL,
@@ -180,15 +186,34 @@ def load_current(path: Path | None = None) -> pd.DataFrame:
         df = pd.read_sql_query(
             f"""SELECT l.id AS laptop_id, l.source AS "Source", l.url AS "PC_url",
                        {', '.join(f'l.{c} AS "{k}"' for k, c in SPEC_COLUMNS.items())},
-                       p.price AS "Price", p.seller AS "Seller", p.date AS "Price_since", l.first_seen AS "First_seen"
+                       p.price AS "Price", p.seller AS "Seller", p.date AS "Price_since", l.first_seen AS "First_seen",
+                       b.wh AS "Battery_Wh"
                 FROM laptops l
                 JOIN (SELECT source, MAX(date) AS date FROM ({COMPLETE_SCRAPES}) GROUP BY source) s
                   ON s.source = l.source AND l.last_seen >= s.date
                 JOIN prices p ON p.laptop_id = l.id
-                 AND p.date = (SELECT MAX(date) FROM prices WHERE laptop_id = l.id)""",
+                 AND p.date = (SELECT MAX(date) FROM prices WHERE laptop_id = l.id)
+                LEFT JOIN batteries b ON b.laptop_id = l.id""",
             conn,
         )
     return df
+
+
+def laptops_without_battery(source: str, recheck_days: int, path: Path | None = None) -> list[tuple[int, str]]:
+    """(id, url) of the laptops seen since the last complete scrape whose battery is to be read."""
+    limit = str(dt.date.today() - dt.timedelta(days=recheck_days))
+    with closing(connect(path)) as conn:
+        return conn.execute(
+            f"""SELECT l.id, l.url FROM laptops l LEFT JOIN batteries b ON b.laptop_id = l.id
+                WHERE l.source = ? AND l.last_seen >= (SELECT MAX(date) FROM ({COMPLETE_SCRAPES}) WHERE source = ?)
+                  AND (b.laptop_id IS NULL OR (b.wh IS NULL AND b.checked < ?))
+                ORDER BY l.id""", (source, source, limit)).fetchall()
+
+
+def save_batteries(capacities: dict[int, float | None], path: Path | None = None) -> None:
+    day = str(dt.date.today())
+    with closing(connect(path)) as conn, conn:
+        conn.executemany("INSERT OR REPLACE INTO batteries VALUES (?, ?, ?)", [(i, wh, day) for i, wh in capacities.items()])
 
 
 def load_prices(laptop_ids=None, path: Path | None = None) -> pd.DataFrame:

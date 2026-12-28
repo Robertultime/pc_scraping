@@ -1,7 +1,7 @@
 // Scoring in the browser: the same maths as pc_scraping/scoring.py, so moving a
 // weight re-ranks every laptop at once. tests/test_webapp.py compares the two.
 const Logic = (() => {
-  const KEYS = ["Note_GPU", "Note_CPU", "Note_CPU_ST", "Note_RAM", "Note_Mem", "Note_Res", "Note_Screen", "Note_Eff"];
+  const KEYS = ["Note_GPU", "Note_CPU", "Note_CPU_ST", "Note_RAM", "Note_Mem", "Note_Res", "Note_Screen", "Note_Eff", "Note_Battery"];
 
   const quantile = (sorted, p) => {
     const i = (sorted.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);

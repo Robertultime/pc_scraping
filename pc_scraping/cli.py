@@ -16,8 +16,12 @@ SHOW = ["Name", "Price", "Note_Finale", "Note_diff", "Confidence", "CPU", "GPU",
 
 
 def _scrape(args) -> None:
+    if args.battery_only:
+        return pipeline.update_batteries(workers=args.workers)
     if not args.bench_only:
         pipeline.update_laptops(sources=args.source, max_pages=args.max_pages, workers=args.workers)
+        if not args.max_pages:
+            pipeline.update_batteries(workers=args.workers)
     if not args.laptops_only:
         pipeline.update_benchmarks()
 
@@ -106,6 +110,7 @@ def main(argv: list[str] | None = None) -> None:
     group = p.add_mutually_exclusive_group()
     group.add_argument("--laptops-only", action="store_true")
     group.add_argument("--bench-only", action="store_true")
+    group.add_argument("--battery-only", action="store_true", help="only read the batteries still unknown")
     p.set_defaults(func=_scrape)
 
     p = sub.add_parser("best", help="print the best deals from the latest snapshot")

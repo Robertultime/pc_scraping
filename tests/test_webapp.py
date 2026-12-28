@@ -51,7 +51,7 @@ def test_empty_database_is_explained(tmp_path):
 @pytest.mark.parametrize("n", [3, 400])
 def test_browser_scores_match_python(n):
     rng = np.random.default_rng(0)
-    df = pd.DataFrame(rng.random((n, 8)), columns=list(scoring.DEFAULT_WEIGHTS))
+    df = pd.DataFrame(rng.random((n, len(scoring.DEFAULT_WEIGHTS))), columns=list(scoring.DEFAULT_WEIGHTS))
     df["Price"] = rng.choice([399, 499, 799.99, 999, 1499, 2500, 4000], n) + rng.integers(0, 3, n)
     expected = scoring.final_score(df)
     laptops = [{"price": p, "notes": row} for p, row in zip(df["Price"], df[list(scoring.DEFAULT_WEIGHTS)].values.tolist())]
