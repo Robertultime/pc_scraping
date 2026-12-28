@@ -1,5 +1,4 @@
 """The function that updates and serves the web app. Run with: python -m pytest aws/tests"""
-import base64
 import gzip
 import importlib.util
 import io
@@ -15,7 +14,6 @@ import pytest
 from pc_scraping import battery, db
 
 FOLDER = Path(__file__).parents[1] / "webapp"
-VISIT = {"rawPath": "/", "requestContext": {"http": {"method": "GET"}}}
 
 
 def load(name):
@@ -28,12 +26,14 @@ def load(name):
 class S3:
     def __init__(self):
         self.files = {}
+        self.headers = {}
 
     def get_object(self, Bucket, Key):
         return {"Body": io.BytesIO(self.files[Key])}
 
-    def put_object(self, Bucket, Key, Body):
+    def put_object(self, Bucket, Key, Body, **headers):
         self.files[Key] = Body
+        self.headers[Key] = headers
 
     def get_paginator(self, _name):
         def paginate(Bucket, Prefix):
@@ -103,30 +103,16 @@ def test_missing_database_stops_the_update(s3, function):
     s3.add_day("2026-12-28", [1000])
     with pytest.raises(KeyError):
         function.lambda_handler({}, None)
-    assert not any(k.startswith("webapp/") for k in s3.files)
+    assert set(s3.files) == {"history/laptops_2026-12-28.csv.gz"}
 
 
-def test_visit_returns_the_page(s3, function):
+def test_page_is_saved_for_browsers(s3, function):
     s3.add_day("2026-12-28", [1234])
     function.lambda_handler({}, None)
-    before = dict(s3.files)
-    answer = function.lambda_handler(VISIT, None)
-    page = gzip.decompress(base64.b64decode(answer["body"])).decode()
-    assert answer["statusCode"] == 200 and answer["headers"]["Content-Encoding"] == "gzip"
+    page = gzip.decompress(s3.files["site/index.html"]).decode()
     assert "1234" in page and page.lstrip().lower().startswith("<!doctype html>")
-    assert s3.files == before  # a visitor changes nothing
-
-
-def test_other_addresses_are_not_found(function):
-    assert function.lambda_handler({**VISIT, "rawPath": "/favicon.ico"}, None)["statusCode"] == 404
-
-
-def test_visits_are_limited_per_day(s3, function, monkeypatch):
-    s3.files["webapp/index.html.gz"] = gzip.compress(b"page")
-    monkeypatch.setattr(function, "VIEWS_PER_DAY", 2)
-    assert [function.lambda_handler(VISIT, None)["statusCode"] for _ in range(3)] == [200, 200, 429]
-    function.views["day"] = None  # the next day
-    assert function.lambda_handler(VISIT, None)["statusCode"] == 200
+    assert s3.headers["site/index.html"]["ContentEncoding"] == "gzip"
+    assert s3.headers["site/index.html"]["ContentType"].startswith("text/html")
 
 
 def test_package_holds_the_code_and_the_page(tmp_path):

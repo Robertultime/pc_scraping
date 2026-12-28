@@ -1,13 +1,11 @@
-"""AWS Lambda function that keeps the web app up to date and serves it.
+"""AWS Lambda function that keeps the web app up to date.
 
-* Started by a schedule: adds the new files of history/ to the database, reads the batteries of
-  the new laptops, rebuilds the page and saves both in the bucket.
-* Called through its function URL: returns the page. It is public.
+Started by a schedule, it adds the new files of history/ to the database, reads the batteries of
+the new laptops, rebuilds the page and saves both in the bucket. CloudFront shows the page: no
+visitor ever reaches this function.
 
-Setup and settings: aws/README.md.
+Setup: aws/README.md.
 """
-import base64
-import datetime as dt
 import gzip
 import io
 import json
@@ -23,55 +21,18 @@ from pc_scraping import battery, db, webapp
 
 BUCKET_NAME = "pc-scraped"
 DB_KEY = "webapp/pc_scraping.sqlite.gz"
-PAGE_KEY = "webapp/index.html.gz"
+PAGE_KEY = "site/index.html"           # the only file that CloudFront may read
 BATTERY_KEY = "alerts/batteries.json"  # capacities the scraper already read for the Discord alerts
 SOURCE = "comparez-malin"
 MAX_BATTERY_PAGES = 300                # product pages read per run
-VIEWS_PER_DAY = 500                    # per running copy of the function
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 HISTORY_FILE = re.compile(r"history/laptops_(\d{4}-\d{2}-\d{2})\.csv\.gz")
-HEADERS = {
-    "Content-Type": "text/html; charset=utf-8",
-    "Cache-Control": "public, max-age=3600",
-    "X-Content-Type-Options": "nosniff",
-}
-views = {"day": None, "count": 0}
 
 
 def lambda_handler(event, context):
-    if "requestContext" in event:
-        return serve(event)
-    return update()
-
-
-# --- PAGE ---
-
-def serve(event):
-    """The page is public, so a robot could load it all day: past VIEWS_PER_DAY, it gets a short refusal."""
-    if event.get("rawPath", "/") != "/":
-        return text(404, "Not found")
-    today = dt.date.today()
-    if views["day"] != today:
-        views.update(day=today, count=0)
-    views["count"] += 1
-    if views["count"] > VIEWS_PER_DAY:
-        return text(429, "Trop de visites aujourd'hui, reviens demain.")
-    page = boto3.client("s3").get_object(Bucket=BUCKET_NAME, Key=PAGE_KEY)["Body"].read()
-    # Compressed, the page is far below Lambda's limit of 6 MB per answer. Every browser accepts gzip.
-    return {"statusCode": 200, "headers": {**HEADERS, "Content-Encoding": "gzip"},
-            "body": base64.b64encode(page).decode(), "isBase64Encoded": True}
-
-
-def text(status, message):
-    return {"statusCode": status, "headers": {"Content-Type": "text/plain; charset=utf-8"}, "body": message}
-
-
-# --- DAILY UPDATE ---
-
-def update():
     s3 = boto3.client("s3")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "pc_scraping.sqlite"
@@ -82,14 +43,11 @@ def update():
         batteries = add_batteries(s3, path)
         page = webapp.build(Path(folder) / "site", path).read_bytes()
 
-        save(s3, DB_KEY, path.read_bytes())
-        save(s3, PAGE_KEY, page)
+        s3.put_object(Bucket=BUCKET_NAME, Key=DB_KEY, Body=gzip.compress(path.read_bytes(), 6))
+        s3.put_object(Bucket=BUCKET_NAME, Key=PAGE_KEY, Body=gzip.compress(page, 9), ContentEncoding="gzip",
+                      ContentType="text/html; charset=utf-8", CacheControl="public, max-age=3600")
     logger.info(f"{days} new days, {batteries} new batteries, page of {len(page) / 1e6:.1f} MB saved.")
     return {"days": days, "batteries": batteries}
-
-
-def save(s3, key, data):
-    s3.put_object(Bucket=BUCKET_NAME, Key=key, Body=gzip.compress(data, 6))
 
 
 def new_days(s3, path):

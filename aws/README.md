@@ -11,7 +11,7 @@ every morning before `scraping_analysis`. Nothing deploys it automatically.
 | `alerts/sent.json` | deals already announced on Discord, a few KB |
 | `alerts/batteries.json` | battery capacities already read, a few KB |
 | `webapp/pc_scraping.sqlite.gz` | the web app's database, 2 MB, overwritten every day |
-| `webapp/index.html.gz` | the web app's page, 0.4 MB, overwritten every day |
+| `site/index.html` | the web app's page, 0.4 MB compressed, overwritten every day; the only file visitors can read |
 
 Older `laptops_YYYY-MM-DD.csv` files are left as they are.
 
@@ -73,28 +73,32 @@ Without `DISCORD_WEBHOOK_URL`, the alerts are off. A Discord problem is logged, 
 
 ## Web app
 
-`webapp/lambda_function.py` is a second function. A schedule starts it every morning after the scrape: it adds the new
-files of `history/` to the database, reads the batteries of the new laptops and rebuilds the page. Its function URL
-shows that page, and **anyone who has the address can open it**. A visit only reads the page; it cannot start an update.
+`webapp/lambda_function.py` is a second function, `laptop-webapp`. A schedule starts it every morning, 30 minutes after
+the scrape: it adds the new files of `history/` to the database, reads the batteries of the new laptops, rebuilds the
+page and saves it in `site/`. CloudFront shows that page to **anyone who has the address**. Visitors never start the
+function, and the rest of the bucket stays private.
 
-1. Run `python aws/webapp/package.py`. It writes two files into `aws/webapp/build/`.
-2. In the `pc-scraped` bucket, create a `webapp/` folder and upload `pc_scraping.sqlite.gz` there. Do this **once**:
-   uploading it again later would drop the batteries read since.
-3. Create a function in eu-north-1 with the Python version and the layers of `scraping-bucket-aurelien` (pandas,
-   requests, bs4). Upload `function.zip`, then set 512 MB of memory and a timeout of 5 minutes.
-4. Its role needs `s3:GetObject` and `s3:PutObject` on `pc-scraped/webapp/*`, `s3:GetObject` on `pc-scraped/history/*`
-   and `pc-scraped/alerts/batteries.json`, and `s3:ListBucket` on `pc-scraped`. It needs nothing else.
-5. Click **Test** with the event `{}`. The log should end with "page of 2.4 MB saved".
-6. Add a schedule (EventBridge) at 7:30, half an hour after the scrape.
-7. In **Configuration > Function URL**, create a URL with the auth type `NONE`. Open it: the page shows.
+In AWS CloudShell (region eu-north-1), from a copy of this repository:
 
-**Cost.** One update and a few hundred visits a day stay inside Lambda's monthly free tier (1 million requests and
-400,000 GB-seconds), and the two files take 2.4 MB. As the page is public, each running copy of the function stops
-sending it after `VIEWS_PER_DAY` visits (500, about 0.2 GB). This limits the traffic but is not a hard cap on the bill:
-the refusals are requests too. To take the page offline at once, delete the function URL.
+```bash
+aws/webapp/deploy.sh function   # database, role, function and schedule
+aws lambda invoke --region eu-north-1 --function-name laptop-webapp /dev/stdout   # first page
+aws/webapp/deploy.sh site       # public address, still switched off, and its Free plan
+aws/webapp/deploy.sh open ID    # switches it on, once the plan's status is active
+```
 
-**Not updated.** The Ledenicheur prices and the PassMark and Notebookcheck scores stay those of the uploaded database.
-A change to `web/` or `pc_scraping/` reaches the page only after a new `function.zip` is uploaded.
+After a change in `web/` or `pc_scraping/`, `aws/webapp/deploy.sh code` sends the new code.
+
+**Cost.** The address uses the [CloudFront Free plan](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html):
+0 $ a month, without extra charges whatever the traffic. The allowance is 1 million requests and 100 GB a month; far
+above it, for months, AWS may slow the page down but does not bill it. Requests over 100 in 5 minutes from one IP
+address are blocked. The plan has to stay attached: without it, traffic and the firewall are billed by use. The daily
+update stays inside Lambda's free tier.
+
+To take the page offline, disable the `laptop-webapp` distribution in CloudFront. To remove everything, cancel its plan
+first, then delete the distribution and the `laptop-webapp` web ACL.
+
+**Not updated.** The Ledenicheur prices and the PassMark and Notebookcheck scores stay those of the first database.
 
 ## Test
 
