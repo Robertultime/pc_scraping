@@ -214,7 +214,7 @@ function sheet(l) {
     ${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : ""}
     <div class="buy"><span class="p">${eur(l.price)}</span>${url ? `<a class="go" href="${url}" target="_blank" rel="noopener noreferrer">Voir l'offre</a>` : ""}<span class="soft">${esc(l.seller)}, relevé le ${day(D.scrapes[l.site].at(-1))}</span></div>
     ${l.odd ? "<p>Ce prix est très inférieur à celui des portables comparables. Vérifiez l'annonce avant d'acheter.</p>" : ""}
-    <div><h3>Prix relevés</h3>${l.history ? '<svg id="hist" role="img"></svg>' : `<p class="soft">Un seul prix connu pour l'instant : ${eur(l.price)}.</p>`}</div>
+    <div><h3>Prix relevés</h3>${l.history ? '<svg id="hist" role="img"></svg>' : `<p class="soft">${l.since < D.scrapes[l.site].at(-1) ? `Toujours à ${eur(l.price)} depuis le premier relevé, le ${day(l.since)}.` : `Un seul prix connu pour l'instant : ${eur(l.price)}.`}</p>`}</div>
     <div><h3>Détail de la note</h3><div class="subs">${l.notes.map((n, i) => { const known = i < 8 || l.life; return `<div><span>${LABELS[i]}</span><span class="bar"><i style="width:${known ? n * 100 : 0}%"></i></span><span>${known ? Math.round(n * 100) : "?"}</span></div>`; }).join("")}</div>${l.conf < 1 ? '<p class="soft small" style="margin-top:10px">Le processeur ou la carte graphique n\'a pas de mesure connue : la note est en partie estimée.</p>' : ""}</div>
     <div><h3>Caractéristiques</h3><dl>${facts.filter((f) => f[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>`;
   $("sheet").querySelector("img")?.addEventListener("error", (e) => e.target.remove());

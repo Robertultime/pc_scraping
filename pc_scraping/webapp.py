@@ -45,8 +45,10 @@ def export_data(path: Path | None = None) -> dict:
     prices = db.load_prices(df["laptop_id"], path)
     scrapes = db.scrape_dates(path)
 
+    # A row can also mean another shop at the same price: only new prices are of interest here.
+    moves = prices[prices["Price"] != prices.groupby("laptop_id")["Price"].shift()]
     changes = {int(i): [[str(d.date()), _clean(p)] for d, p in zip(g["Date"], g["Price"])]
-               for i, g in prices.groupby("laptop_id") if len(g) > 1}
+               for i, g in moves.groupby("laptop_id")}
     drops = {}
     for row in history.price_drops(df, prices, min_drop=MIN_DROP).to_dict("records"):
         day = str(row["Dropped_on"].date())
@@ -68,7 +70,7 @@ def export_data(path: Path | None = None) -> dict:
             "wh": _clean(row["Battery_Wh"]), "life": _clean(row["Battery_h"]),
             "conf": _clean(row["Confidence"]), "odd": True if row["Suspicious_price"] else None,
             "notes": [round(float(row[k]), 3) for k in scoring.DEFAULT_WEIGHTS],
-            "history": changes.get(i), "drop": drops.get(i),
+            "history": changes[i] if len(changes[i]) > 1 else None, "since": changes[i][-1][0], "drop": drops.get(i),
         }
         laptops.append({k: v for k, v in item.items() if v is not None})
     return {"updated": max(d[-1] for d in scrapes.values()), "scrapes": scrapes,
