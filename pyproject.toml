@@ -1,0 +1,8 @@
+[project]
+name = "pc-scraping"
+version = "0.2.0"
+description = "Scrape laptop offers from comparez-malin.fr and rank them with PassMark benchmarks"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
