@@ -86,7 +86,7 @@ def discord(scraper, monkeypatch):
 def laptops(prices, cpu="Intel Core Ultra 7 355"):
     return pd.DataFrame([{
         "Name": f"PC {name}", "PC_url": f"https://example.test/{name}", "Price": float(price), "Seller": "Shop",
-        "CPU_clean": cpu, "GPU": "Nvidia RTX 5060 (mobile) (8 Go) Version : 2547 MHz", "RAM_Go": 16.0,
+        "CPU": f"{cpu}(16 coeurs x \n\t\t5.10 GHz)", "GPU": "Nvidia RTX 5060 (mobile) (8 Go) Version : 2547 MHz", "RAM_Go": 16.0,
         "RAM": "16 Go DDR5", "Memory": "512 Go", "Screen": 'Écran 16"', "Img_url": "https://example.test/a.jpg",
     } for name, price in prices.items()])
 
@@ -164,6 +164,16 @@ def test_only_the_best_cpus(scraper, s3, discord, monkeypatch):
 def test_every_top_cpu_name_is_written_as_the_site_does(scraper):
     # The names are looked up after the "(16 coeurs x 5.30 GHz)" part has been removed.
     assert not any("(" in name for name in scraper.cpu_scores())
+
+
+def test_cpus_of_a_real_page_have_a_score(scraper):
+    page = BeautifulSoup((Path(__file__).parent / "fixtures" / "comparez_malin_page.html").read_text(encoding="utf-8"),
+                         "html.parser")
+    site = types.SimpleNamespace(get_soup=lambda url: page)
+    df = scraper.DataProcessor.process_laptops(pd.DataFrame(scraper.LaptopScraper(site).scrape_page(1)))
+    rated = scraper.prepare(df, pd.DataFrame({"PC_url": [], "Price": []}))
+    assert set(rated["CPU_clean"]) == {"AMD Ryzen 3 7320U", "Intel Core 7 230H"}
+    assert rated["CPU_score"].notna().all()
 
 
 def test_default_bar_is_high(scraper, s3, discord, monkeypatch):
