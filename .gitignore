@@ -11,3 +11,4 @@ venv/
 *.sqlite-shm
 # Built by `python -m pc_scraping web`
 site/
+aws/webapp/build/
