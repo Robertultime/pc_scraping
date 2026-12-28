@@ -386,6 +386,8 @@ def prepare(df, past):
     df = df[(df["Price"] >= MIN_PRICE) & df["PC_url"].fillna("").ne("")]
     df = df.sort_values("Price").drop_duplicates("PC_url").copy()
 
+    # CPU_clean can keep "(16 coeurs x ... GHz)", because the site breaks the line inside it.
+    df["CPU_clean"] = df["CPU"].str.replace(r"\s*\(.*", "", regex=True, flags=re.S).str.strip()
     cpu = df["CPU_clean"].str.lower()
     df["CPU_score"] = cpu.map(cpu_scores()).astype(float)
     unknown = sorted(df.loc[df["CPU_score"].isna(), "CPU_clean"].dropna().unique())
