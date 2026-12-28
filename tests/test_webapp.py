@@ -31,7 +31,14 @@ def test_export_has_price_changes_and_drops(path):
     assert first["history"] == [["2026-01-01", 1000], ["2026-01-06", 800]]
     assert first["drop"] == {"high": 1000, "on": "2026-01-06", "prev": "2026-01-05"}
     assert "history" not in second and "drop" not in second
+    assert second["since"] == "2026-01-01"
     assert first["ram"] == 16 and len(first["notes"]) == len(scoring.DEFAULT_WEIGHTS)
+
+
+def test_another_shop_at_the_same_price_is_not_a_change(path):
+    db.save_laptops(pd.DataFrame([_offer(1, 800), _offer(2, 500, Seller="Other")]), "s", "2026-01-07", path)
+    second = max(webapp.export_data(path)["laptops"], key=lambda l: l["id"])
+    assert "history" not in second and second["since"] == "2026-01-01" and second["seller"] == "Other"
 
 
 def test_build_writes_one_self_contained_page(path, tmp_path):
