@@ -14,6 +14,7 @@ One file (``data/pc_scraping.sqlite``) replaces the per-day CSV snapshots:
 from __future__ import annotations
 
 import datetime as dt
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -87,6 +88,15 @@ def _none(value):
     return None if value is None or (isinstance(value, float) and pd.isna(value)) else value
 
 
+def _tidy(value):
+    """The files of the AWS scraper keep the site's line breaks and lack the spaces around
+    brackets, as in "Core Ultra 7 255H(16 coeurs". Left so, most CPUs match no benchmark."""
+    if not isinstance(value, str) or value.startswith("http"):
+        return value
+    value = re.sub(r"(?<=[\w)])\(", " (", " ".join(value.split()))
+    return re.sub(r"\)(?=\w)", ") ", value)
+
+
 def save_laptops(df: pd.DataFrame, source: str, date: dt.date | str | None = None, path: Path | None = None) -> int:
     """Store one scrape. Returns the number of price rows written."""
     day = str(date or dt.date.today())
@@ -105,7 +115,7 @@ def save_laptops(df: pd.DataFrame, source: str, date: dt.date | str | None = Non
         )
         cols = list(SPEC_COLUMNS.values())
         for rec in df.to_dict("records"):
-            specs = [_none(rec.get(k)) for k in SPEC_COLUMNS]
+            specs = [_tidy(_none(rec.get(k))) for k in SPEC_COLUMNS]
             conn.execute(
                 f"""INSERT INTO laptops (source, url, {', '.join(cols)}, first_seen, last_seen)
                     VALUES (?, ?, {', '.join('?' * len(cols))}, ?, ?)
