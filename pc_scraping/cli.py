@@ -5,17 +5,23 @@ import argparse
 import logging
 import subprocess
 import sys
+import webbrowser
+from pathlib import Path
 
 import pandas as pd
 
-from . import config, db, history, pipeline, scoring
+from . import config, db, history, pipeline, scoring, storage, webapp
 
 SHOW = ["Name", "Price", "Note_Finale", "Note_diff", "Confidence", "CPU", "GPU", "RAM_Go", "Offers", "PC_url"]
 
 
 def _scrape(args) -> None:
+    if args.battery_only:
+        return pipeline.update_batteries(workers=args.workers)
     if not args.bench_only:
         pipeline.update_laptops(sources=args.source, max_pages=args.max_pages, workers=args.workers)
+        if not args.max_pages:
+            pipeline.update_batteries(workers=args.workers)
     if not args.laptops_only:
         pipeline.update_benchmarks()
 
@@ -50,6 +56,12 @@ def _import(args) -> None:
     print(db.stats())
 
 
+def _import_history(args) -> None:
+    result = db.import_snapshots(storage.daily_snapshots(args.path), "comparez-malin")
+    print(f"{result['days']} days added, {result['skipped']} already there")
+    _stats(args)
+
+
 def _stats(args) -> None:
     print(f"{config.DB_PATH} ({config.DB_PATH.stat().st_size / 1e6:.1f} MB)" if config.DB_PATH.exists() else "No database yet")
     for table, count in db.stats().items():
@@ -78,6 +90,13 @@ def _app(args) -> None:
     subprocess.run([sys.executable, "-m", "streamlit", "run", str(config.ROOT / "app.py")], check=False)
 
 
+def _web(args) -> None:
+    page = webapp.build(args.out)
+    print(f"{page} ({page.stat().st_size / 1e6:.1f} MB)")
+    if not args.no_open:
+        webbrowser.open(page.resolve().as_uri())
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="pc_scraping", description="Find the laptops with the best specs for their price.")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -91,6 +110,7 @@ def main(argv: list[str] | None = None) -> None:
     group = p.add_mutually_exclusive_group()
     group.add_argument("--laptops-only", action="store_true")
     group.add_argument("--bench-only", action="store_true")
+    group.add_argument("--battery-only", action="store_true", help="only read the batteries still unknown")
     p.set_defaults(func=_scrape)
 
     p = sub.add_parser("best", help="print the best deals from the latest snapshot")
@@ -112,6 +132,10 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("import-csv", help="load the old per-day CSV files into the database")
     p.set_defaults(func=_import)
 
+    p = sub.add_parser("import-history", help="add the daily files saved by the AWS scraper to the price history")
+    p.add_argument("path", type=Path, help="folder or .tar.xz archive with laptops_YYYY-MM-DD.csv(.gz) files")
+    p.set_defaults(func=_import_history)
+
     p = sub.add_parser("stats", help="database size and last scrapes")
     p.set_defaults(func=_stats)
 
@@ -121,6 +145,11 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("app", help="open the Streamlit dashboard")
     p.set_defaults(func=_app)
+
+    p = sub.add_parser("web", help="build the web app (one HTML file, no server) and open it")
+    p.add_argument("--out", help="output folder (default: site/)")
+    p.add_argument("--no-open", action="store_true", help="only write the files")
+    p.set_defaults(func=_web)
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(message)s")

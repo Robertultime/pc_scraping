@@ -9,3 +9,5 @@ venv/
 *.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm
+# Built by `python -m pc_scraping web`
+site/
