@@ -82,9 +82,10 @@ In AWS CloudShell (region eu-north-1), from a copy of this repository:
 
 ```bash
 aws/webapp/deploy.sh function   # database, role, function and schedule
-aws lambda invoke --region eu-north-1 --function-name laptop-webapp /dev/stdout   # first page
+aws lambda invoke --region eu-north-1 --function-name laptop-webapp --cli-read-timeout 310 /dev/stdout   # first page
 aws/webapp/deploy.sh site       # public address, still switched off, and its Free plan
-aws/webapp/deploy.sh open ID    # switches it on, once the plan's status is active
+aws pricing-plan-manager list-subscriptions --region us-east-1   # wait until the plan is active
+aws/webapp/deploy.sh open ID    # switches the address on
 ```
 
 After a change in `web/` or `pc_scraping/`, `aws/webapp/deploy.sh code` sends the new code.
