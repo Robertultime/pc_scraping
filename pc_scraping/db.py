@@ -130,8 +130,8 @@ def import_snapshots(snapshots, source: str, path: Path | None = None) -> dict[s
     """Add past scrapes, given as (date, DataFrame) pairs, to a database that may
     already hold later ones. Days already stored for this source are skipped, so
     running it twice changes nothing."""
+    done = scraped_days(source, path)
     with closing(connect(path)) as conn, conn:
-        done = {d for (d,) in conn.execute("SELECT date FROM scrapes WHERE source = ?", (source,))}
         # An unchanged price has no row. Write down the price of each laptop's last day, or
         # an older price added below would seem to be still in force on that day.
         conn.execute(
@@ -247,6 +247,12 @@ def scrape_dates(path: Path | None = None) -> dict[str, list[str]]:
         for source, date in conn.execute(f"{COMPLETE_SCRAPES} ORDER BY source, date"):
             out.setdefault(source, []).append(date)
     return out
+
+
+def scraped_days(source: str, path: Path | None = None) -> set[str]:
+    """Every day stored for a source, partial scrapes included."""
+    with closing(connect(path)) as conn:
+        return {d for (d,) in conn.execute("SELECT date FROM scrapes WHERE source = ?", (source,))}
 
 
 def stats(path: Path | None = None) -> dict[str, int]:
