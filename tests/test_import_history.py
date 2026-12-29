@@ -76,3 +76,13 @@ def test_daily_files_are_read_from_a_folder_or_an_archive(tmp_path, archive):
     days = list(storage.daily_snapshots(source))
     assert [d for d, _ in days] == ["2026-01-01", "2026-01-02"]
     assert [len(df) for _, df in days] == [2, 2]
+
+
+def test_specs_of_the_aws_files_read_like_those_of_the_scraper(tmp_path):
+    day = DAYS["2026-01-01"].head(1).assign(
+        CPU="Intel Core Ultra 7 255H(16 coeurs x \n\t\t\t5.10 GHz)", GPU="Nvidia RTX 5060 (mobile)(6 Go)Version : 2497 MHz")
+    path = tmp_path / "db.sqlite"
+    db.import_snapshots([("2026-01-01", day)], "s", path)
+    row = db.load_current(path).iloc[0]
+    assert row["CPU"] == "Intel Core Ultra 7 255H (16 coeurs x 5.10 GHz)"
+    assert row["GPU"] == "Nvidia RTX 5060 (mobile) (6 Go) Version : 2497 MHz"
